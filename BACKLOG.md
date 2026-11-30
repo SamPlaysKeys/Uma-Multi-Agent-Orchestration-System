@@ -73,6 +73,19 @@
   - Note: `bun run -e`/`-p` and `node -e` run arbitrary code (also logged under `Tachyon runner containment (accepted risk)`).
 - [ ] **Stop-list round 2 (dev-relevant words)**: Add `chrono`, `helios`, `kraft`, `sirius`, `creek`, `scarlet`, `laurel`, and `transcend` to `ALIAS_STOPWORDS` (all fire bare in a solo session today). Lower-priority dictionary-scan hits to judge case by case: `palmer`, `fuji`, `donna`, `dura`, `mambo`, `maru`. Note: stop-list entry `el` is dead (nickname keys under 3 characters are skipped) and harmless; bare `Tachyon` in a solo `tachyon` session also injects an `'Agnes Tachyon'` `<guest-request>` (minor, pre-existing — consider suppressing self-mentions for the active agent).
 - [ ] **Fallback turn key for messages without an id (SUGGESTION)**: In `plugin/src/index.ts` near the turn-key construction, when a user message lacks an `id` there is no `turnKey`, so the soft-alias roll re-rolls on every call and a cameo can flicker mid-tool-loop. Fix idea: build a fallback key from the session ID, message count, and a hash of the user text.
+- [ ] **Shared Blackboard & Per-Uma Notes (`.uma/notes/<agent>.md`)**:
+  - Give `symboli`, `spe-chan`, `super-creek`, `tachyon`, `biwa`, and `golshi` lightweight cross-session memory via a shared `board.md` and per-agent `.uma/notes/<agent>.md` files (plain markdown, zero Electron/PTY/vector-DB overhead; inspired by Munder Difflin's stigmergy / blackboard pattern).
+  - Enables both technical learnings across spawns (which currently start cold) and gradual **personality growth** (evolving quirks, inside jokes, shared memories with Trainer).
+  - Open detail: keep files small via periodic trim/condensation and decide gitignore vs. tracked convention (e.g., project-local `.uma/` gitignored vs. personal/global profile notes).
+- [ ] **Explicit Retry / Fix-Loop Circuit Breaker**:
+  - Formalize a zero-overhead "stop & escalate to Trainer after N failed fix loops" rule in `agents/symboli.md` and `agents/super-creek.md` (inspired by Munder Difflin's hop caps and circuit breaker).
+  - Prevents subagents from burning tokens on repetitive retry spirals without needing an external monitor daemon.
+- [ ] **Live Tool-State Visibility in TUI (`prompt.footer.status`)**:
+  - Builds on Active item #3 ("Footer Flavor Text Only While Idle"): instead of only hiding flavor text while busy, explore mapping OpenCode session/tool states (e.g., reading, editing, running tests, debugging) to contextual Uma activity remarks so the footer stays informational as well as cozy.
+  - Check whether OpenCode V2's TUI plugin context exposes current tool/message part metadata alongside `context.data.session.status(sessionID)`.
+- [ ] **Tracen Staff & Fellow Trainers in Random Interactions**:
+  - Expand random cameos and campus flavor remarks beyond students to include Tracen Academy leadership/staff and fellow trainers (e.g., Director Yayoi Akikawa, Secretary Tazuna Hayakawa, Riko Kashimoto, Aoi Kiryuin, Trainer-san cameos) for richer world-building.
+  - Explore adding a `role` / `category` field (e.g., `student`, `staff`, `trainer`) in `data/uma_cameos.json` (or a sibling `data/tracen_staff.json`) plus hallway/office flavor lines in `data/campus-activities.json` (e.g., Tazuna checking schedules, Director Akikawa inspecting training with her fan).
 - [ ] *(Idea slot — ready for Trainer's notes)*
 
 ---
