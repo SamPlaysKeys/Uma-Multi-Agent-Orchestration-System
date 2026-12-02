@@ -454,7 +454,7 @@ export function createContextHandler(options: ContextHookOptions = {}) {
         `Umamusume "${safeName}" (${safeMononym}) has just dropped by or passed nearby.`,
         `Voice & Mannerisms: ${safeVoice} ${safeMannerisms}`,
         `Example line: "${safeQuote}"`,
-        `Guideline: They may briefly chime in, deliver a snack, yell past the doorway, or make a brief characteristic comment before moving along. Do not let them hijack the primary task or derail Trainer's mission. Attribution: '~${safeMononym}'.`,
+        `Guideline: They may briefly chime in, deliver a snack, yell past the doorway, or make a brief characteristic comment before moving along. Do not let them hijack the primary task or derail Trainer's mission. Attribution: use a leading bold speaker tag '**🎀 ${safeMononym}:**'.`,
       ];
 
       if (isSoftCameo) {
