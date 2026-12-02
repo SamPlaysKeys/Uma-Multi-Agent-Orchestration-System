@@ -10,6 +10,7 @@ export interface SoftAlias {
 export interface CameoCharacter {
   name: string;
   mononym: string;
+  emoji?: string;
   aliases: string[];
   soft_aliases?: SoftAlias[];
   voice: string;
@@ -112,12 +113,24 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const DEFAULT_GUEST_EMOJI = "🎀";
+
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function resolveCameoEmoji(raw: unknown): string {
+  if (typeof raw !== "string") return DEFAULT_GUEST_EMOJI;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 8) return DEFAULT_GUEST_EMOJI;
+  if (/[<>&"'`*:\\[\]\s\u0000-\u001F\u007F]/.test(trimmed)) {
+    return DEFAULT_GUEST_EMOJI;
+  }
+  return trimmed;
 }
 
 function buildWordMatcher(term: string): RegExp | null {
@@ -444,6 +457,7 @@ export function createContextHandler(options: ContextHookOptions = {}) {
     if (dropInCharacter) {
       const safeName = escapeXml(dropInCharacter.name);
       const safeMononym = escapeXml(dropInCharacter.mononym);
+      const safeEmoji = escapeXml(resolveCameoEmoji(dropInCharacter.emoji));
       const safeVoice = escapeXml(dropInCharacter.voice);
       const safeMannerisms = escapeXml(dropInCharacter.mannerisms);
       const safeQuote = escapeXml(dropInCharacter.sample_quote);
@@ -454,7 +468,7 @@ export function createContextHandler(options: ContextHookOptions = {}) {
         `Umamusume "${safeName}" (${safeMononym}) has just dropped by or passed nearby.`,
         `Voice & Mannerisms: ${safeVoice} ${safeMannerisms}`,
         `Example line: "${safeQuote}"`,
-        `Guideline: They may briefly chime in, deliver a snack, yell past the doorway, or make a brief characteristic comment before moving along. Do not let them hijack the primary task or derail Trainer's mission. Attribution: use a leading bold speaker tag '**🎀 ${safeMononym}:**'.`,
+        `Guideline: They may briefly chime in, deliver a snack, yell past the doorway, or make a brief characteristic comment before moving along. Do not let them hijack the primary task or derail Trainer's mission. Attribution: use a leading bold speaker tag '**${safeEmoji} ${safeMononym}:**'.`,
       ];
 
       if (isSoftCameo) {
