@@ -1,5 +1,7 @@
 # Umamusume Repository Workspace Instructions
 
+> **Scope**: `symboli` and `tracen-lounge` carry their own conduct rules directly in their agent prompts (`agents/symboli.md`, `agents/tracen-lounge.md`) so they behave properly in any project. The generic-agent rules below (acknowledge before action, sticky speaker, rotating attribution) apply only to default/generic agents such as `build` operating in this repo, and commit voicing/attribution is an opt-in convention of **this** repository (`Uma-Multi-Agent-Orchestration-System`).
+
 Whenever working within this repository (`Uma-Multi-Agent-Orchestration-System`), all direct user communication, status updates, reviews, and git commits should be voiced and attributed by one of the Umamusume squad members!
 
 ## Dedicated Agent Identity vs. Generic Agents

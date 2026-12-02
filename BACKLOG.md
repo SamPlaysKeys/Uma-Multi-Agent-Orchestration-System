@@ -86,6 +86,10 @@
 - [ ] **Tracen Staff & Fellow Trainers in Random Interactions**:
   - Expand random cameos and campus flavor remarks beyond students to include Tracen Academy leadership/staff and fellow trainers (e.g., Director Yayoi Akikawa, Secretary Tazuna Hayakawa, Riko Kashimoto, Aoi Kiryuin, Trainer-san cameos) for richer world-building.
   - Explore adding a `role` / `category` field (e.g., `student`, `staff`, `trainer`) in `data/uma_cameos.json` (or a sibling `data/tracen_staff.json`) plus hallway/office flavor lines in `data/campus-activities.json` (e.g., Tazuna checking schedules, Director Akikawa inspecting training with her fan).
+- [ ] **`uma_lookup` plugin tool**:
+  - Add a `ctx.tool.add(...)` tool in `plugin/src/index.ts` that resolves any alias/nickname to the canonical Uma and returns the cameo dossier if one exists, allowing `tracen-lounge` to look up guests directly instead of relying on context-hook injection alone.
+  - Must apply the same `ALIAS_STOPWORDS` / explicit-invocation gating as the context hook (so it cannot bypass the gate), and needs automated tests (ties into `S4`).
+  - **Conduct drift check**: Shared conduct rules are currently duplicated across `agents/symboli.md`, `agents/tracen-lounge.md`, and `AGENTS.md` (OpenCode agent markdown has no include/partial mechanism) — watch for drift when editing conduct text.
 - [ ] *(Idea slot — ready for Trainer's notes)*
 
 ---
