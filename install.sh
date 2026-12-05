@@ -128,29 +128,66 @@ if [ -f "${SCRIPT_DIR}/plugin/package.json" ]; then
   echo ""
   echo "--- Building opencode-uma-os Plugin ---"
   if command -v npm >/dev/null 2>&1; then
-    (cd "${SCRIPT_DIR}/plugin" && npm run build --silent 2>/dev/null || npm run build)
-    echo "✓ Plugin built successfully: ${SCRIPT_DIR}/plugin/dist"
+    PLUGIN_DIR="${SCRIPT_DIR}/plugin"
+    if [ ! -d "${PLUGIN_DIR}/node_modules" ]; then
+      echo "📦 Installing plugin dependencies..."
+      (cd "${PLUGIN_DIR}" && npm install)
+    fi
 
-    # Register in cli.json for TUI status bar ticker if cli.json exists
-    CLI_JSON="${OPENCODE_DIR}/cli.json"
-    if [ -f "$CLI_JSON" ]; then
+    echo "🔨 Compiling plugin TypeScript..."
+    if (cd "${PLUGIN_DIR}" && npm run build); then
+      echo "✓ Plugin built successfully: ${PLUGIN_DIR}/dist"
+
+      # Register in opencode.jsonc / opencode.json (for server hooks & TUI)
       if command -v python3 >/dev/null 2>&1; then
         python3 -c "
-import json
+import json, re
 from pathlib import Path
-p = Path('$CLI_JSON')
-data = json.loads(p.read_text())
-plugins = data.setdefault('plugins', [])
-plugin_path = '${SCRIPT_DIR}/plugin'
-if plugin_path not in plugins:
-    plugins.append(plugin_path)
-    p.write_text(json.dumps(data, indent=2) + '\n')
-    print('✓ Registered plugin in cli.json')
+opencode_dir = Path('${OPENCODE_DIR}')
+plugin_path = '${PLUGIN_DIR}'
+
+# 1. Register in opencode.jsonc / opencode.json for server-side hooks (cameo injection & guest requests)
+for cfg_name in ['opencode.jsonc', 'opencode.json']:
+    cfg_file = opencode_dir / cfg_name
+    if cfg_file.exists():
+        try:
+            text = cfg_file.read_text(encoding='utf-8')
+            clean = re.sub(r'^\s*//.*$', '', text, flags=re.MULTILINE)
+            clean = re.sub(r'/\*.*?\*/', '', clean, flags=re.DOTALL)
+            data = json.loads(clean)
+            key = 'plugins' if 'plugins' in data or 'plugin' not in data else 'plugin'
+            plugins = data.setdefault(key, [])
+            if plugin_path not in plugins:
+                plugins.append(plugin_path)
+                cfg_file.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+                print(f'✓ Registered plugin in {cfg_name} under \"{key}\"')
+            else:
+                print(f'✓ Plugin already registered in {cfg_name}')
+            break
+        except Exception as e:
+            print(f'⚠️ Could not update {cfg_name}: {e}')
+
+# 2. Register in cli.json for TUI status bar ticker if cli.json exists
+cli_json = opencode_dir / 'cli.json'
+if cli_json.exists():
+    try:
+        data = json.loads(cli_json.read_text(encoding='utf-8'))
+        plugins = data.setdefault('plugins', [])
+        if plugin_path not in plugins:
+            plugins.append(plugin_path)
+            cli_json.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+            print('✓ Registered plugin in cli.json')
+        else:
+            print('✓ Plugin already registered in cli.json')
+    except Exception as e:
+        print(f'⚠️ Could not update cli.json: {e}')
 "
       fi
+    else
+      echo "⚠️ Plugin build failed. You can build it manually by running: cd plugin && npm install && npm run build"
     fi
   else
-    echo "⚠️ npm not found, skipping plugin build."
+    echo "⚠️ npm not found. To build the plugin, install Node.js/npm and run: cd plugin && npm install && npm run build"
   fi
 fi
 

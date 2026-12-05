@@ -10,6 +10,7 @@ personas from specific endpoints via uma-config.yaml.
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -159,6 +160,36 @@ def update_opencode_jsonc(resolved_models: dict) -> bool:
         target_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
     return changed
+
+
+def update_agent_markdown(agent_id: str, model_id: str) -> bool:
+    """Safely updates the model: field in an agent's markdown frontmatter."""
+    file_name = AGENT_FILES.get(agent_id)
+    if not file_name:
+        return False
+
+    agent_path = AGENTS_DIR / file_name
+    if not agent_path.exists():
+        print(f"⚠️ Agent file not found: {agent_path}")
+        return False
+
+    content = agent_path.read_text(encoding="utf-8")
+
+    # Match frontmatter YAML block
+    pattern = r"^model:\s*.*$"
+    if re.search(pattern, content, flags=re.MULTILINE):
+        new_content = re.sub(pattern, f"model: {model_id}", content, count=1, flags=re.MULTILINE)
+    else:
+        # If model line missing, inject into frontmatter after opening ---
+        if content.startswith("---"):
+            new_content = content.replace("---", f"---\nmodel: {model_id}", 1)
+        else:
+            new_content = f"---\nmodel: {model_id}\n---\n\n" + content
+
+    if new_content != content:
+        agent_path.write_text(new_content, encoding="utf-8")
+        return True
+    return False
 
 
 def apply_configuration(config: dict, quiet: bool = False, update_markdown: bool = False):

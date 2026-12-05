@@ -77,8 +77,12 @@ flowchart TD
 
 ## 📂 Repository Structure
 
-- `data/`: Lore, reference, and game data (e.g., `uma_nicknames.json`, ready for future expansions like trivia, races, skills).
+- `data/`: Lore, reference, and game data.
   - `data/uma_nicknames.json`: Machine-readable single source of truth containing 129 canonical Umamusume, in-game nicknames, community callouts, and an indexed `alias_to_canonical` dictionary for instant $O(1)$ lookups.
+  - `data/uma_cameos.json`: Rich character dossiers, voices, mannerisms, and soft aliases for dynamic campus cameos.
+  - `data/campus-activities.json`: Tracen Academy background activities across library, tracks, cafeteria, and courtyards.
+  - `data/goldship-quotes.json`: Signature Gold Ship antics and quotes for status bar tickers and random banter.
+- `plugin/`: Native OpenCode V2 plugin (`opencode-uma-os`) with TypeScript source, pre-prompt session context hooks for dynamic cameos/guest requests, and Solid JSX TUI status bar ticker.
 - `uma-config.yaml`: Single source of truth for model mapping across capability tiers and provider presets.
 - `scripts/configure.py`: Interactive configuration wizard and sync script for model assignments.
 - `Uma_nicknames.md`: Human-readable Markdown reference table, automatically synchronized from `data/uma_nicknames.json`.
@@ -87,7 +91,7 @@ flowchart TD
 - `agents/`: Agent system prompts (`symboli.md`, `tracen-lounge.md`, `biwa.md`, `golshi.md`, `spe-chan.md`, `super-creek.md`, `tachyon.md`).
 - `skills/`: OpenCode skills (`model-roster`, `uma-help`).
 - `commands/`: Custom OpenCode slash commands (`help-uma-os.md`).
-- `install.sh`: Automated symlink/copy deployment script for `~/.config/opencode/`.
+- `install.sh`: Automated symlink/copy deployment script for `~/.config/opencode/` and plugin builder.
 
 ---
 
@@ -101,7 +105,11 @@ Located under `skills/model-roster/`:
 
 ## 🚀 Quick Start / Installation
 
-To deploy or update these agents and skills in your local OpenCode environment (`~/.config/opencode/`):
+### Prerequisites:
+- **Python 3** (with `pip install pyyaml`) — required for model capability tier configuration and the interactive setup wizard.
+- **Node.js & npm** (v18+) — required for compiling the native `opencode-uma-os` OpenCode plugin.
+
+To deploy or update these agents, skills, and the native plugin in your local OpenCode environment (`~/.config/opencode/`):
 
 ```bash
 # Default & Recommended: Automated symlinking
@@ -198,11 +206,28 @@ python3 scripts/configure.py --apply
 
 > **Note on Local Decoupling**: Configuration changes applied via `configure.py` are written directly to your local `~/.config/opencode/opencode.jsonc` under the `"agents"` key. OpenCode V2 uses these values to override the agent frontmatter, ensuring your Git repository working tree stays clean and untouched across `git pull` updates!
 
-### 🔌 Future Roadmap: Native OpenCode Plugin
-As Trainer envisioned, this capability-tier architecture lays the groundwork for packaging UMA OS as an **official OpenCode plugin**. A plugin will enable:
-- In-client configuration via OpenCode's settings panel.
-- Live `/uma config` or `/uma preset` slash commands without touching the terminal.
-- Dynamic runtime model resolution that maps capability tiers on the fly based on active API keys.
+### 🔌 Native OpenCode Plugin (`opencode-uma-os`)
+
+The repository includes a full-featured native OpenCode V2 plugin located under `plugin/` that bridges the squad seamlessly into OpenCode's server and terminal UI:
+
+1. **Pre-Prompt Context Hooks (Server)**:
+   - Dynamic Campus Cameos: Injects random student interactions, library study groups, track workouts, or cafeteria antics into session context.
+   - Guest Uma Reminders: Automatically triggers character-specific voice prompts and reminders whenever Trainer mentions any of the 129 academy Umamusume.
+2. **Terminal Status Bar Ticker (TUI)**:
+   - Live Solid JSX status contribution (`home.footer.status`) displaying rotating Tracen Academy activities, weather, and signature Gold Ship quotes.
+
+#### Automatic Build & Registration:
+When running `./install.sh`, the installer will automatically:
+- Install npm dependencies if needed (`npm install`).
+- Compile TypeScript to `plugin/dist/` (`npm run build`).
+- Register the plugin in `~/.config/opencode/opencode.json(c)` (for server hooks & UI) and `cli.json`.
+
+#### Manual Build:
+```bash
+cd plugin
+npm install
+npm run build
+```
 
 ---
 
