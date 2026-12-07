@@ -1,6 +1,43 @@
 import { Plugin } from "@opencode/plugin";
+import { execFile } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
+import { promisify } from "node:util";
 import { loadJsonSafe, pickWeighted, resolveDataDir } from "./data.js";
+
+const execFileAsync = promisify(execFile);
+
+const UMA_MODEL_AGENTS = [
+  "symboli",
+  "tracen-lounge",
+  "spe-chan",
+  "super-creek",
+  "tachyon",
+  "biwa",
+  "golshi",
+  "all",
+] as const;
+
+function resolveSetModelScriptPath(): string | null {
+  const dataDir = resolveDataDir(import.meta.url);
+  if (dataDir) {
+    const repoScript = path.resolve(dataDir, "..", "skills", "model-roster", "scripts", "set-agent-model.py");
+    if (fs.existsSync(repoScript)) {
+      return repoScript;
+    }
+  }
+  const userScript = path.join(
+    os.homedir(),
+    ".config",
+    "opencode",
+    "skills",
+    "model-roster",
+    "scripts",
+    "set-agent-model.py",
+  );
+  return fs.existsSync(userScript) ? userScript : null;
+}
 
 export interface SoftAlias {
   text: string;
@@ -504,5 +541,59 @@ export default Plugin.define({
     const contextHandler = createContextHandler();
     // Hook session context before model dispatch to inject dynamic cameos or requested guest lore
     await ctx.session.hook("context", contextHandler);
+
+    if (ctx.tool && typeof ctx.tool.transform === "function") {
+      await ctx.tool.transform((editor) => {
+        editor.add({
+          name: "set_uma_model",
+          description:
+            "Set or reset an Umamusume agent's model override in ~/.config/opencode/opencode.jsonc (use model='reset' to restore baseline defaults).",
+          input: {
+            type: "object",
+            properties: {
+              agent: {
+                type: "string",
+                enum: [...UMA_MODEL_AGENTS],
+              },
+              model: {
+                type: "string",
+                minLength: 1,
+              },
+            },
+            required: ["agent", "model"],
+            additionalProperties: false,
+          },
+          execute: async (input, context) => {
+            const raw = (typeof input === "object" && input !== null ? input : {}) as {
+              agent?: unknown;
+              model?: unknown;
+            };
+            const agent = typeof raw.agent === "string" ? raw.agent.trim() : "";
+            const model = typeof raw.model === "string" ? raw.model.trim() : "";
+            if (!UMA_MODEL_AGENTS.includes(agent as (typeof UMA_MODEL_AGENTS)[number])) {
+              throw new Error(
+                `Invalid agent '${agent}'. Expected one of: ${UMA_MODEL_AGENTS.join(", ")}`,
+              );
+            }
+            if (!model || /[\r\n\0]/.test(model)) {
+              throw new Error(
+                "Invalid model: expected a non-empty single-line model ID or 'reset'.",
+              );
+            }
+            const scriptPath = resolveSetModelScriptPath();
+            if (!scriptPath) {
+              throw new Error("Could not locate skills/model-roster/scripts/set-agent-model.py");
+            }
+            const { stdout, stderr } = await execFileAsync(
+              "python3",
+              [scriptPath, agent, model],
+              { signal: context.signal, timeout: 10_000 },
+            );
+            const output = stdout.trim() || stderr.trim() || "Updated.";
+            return { content: output };
+          },
+        });
+      });
+    }
   },
 });
