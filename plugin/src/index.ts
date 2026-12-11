@@ -19,10 +19,19 @@ const UMA_MODEL_AGENTS = [
   "all",
 ] as const;
 
-function resolveSetModelScriptPath(): string | null {
+const UMA_ROSTER_ROLES = [
+  "workhorse",
+  "debugger",
+  "researcher",
+  "fast_triage",
+  "scout",
+  "all",
+] as const;
+
+function resolveModelRosterScriptPath(scriptName: string): string | null {
   const dataDir = resolveDataDir(import.meta.url);
   if (dataDir) {
-    const repoScript = path.resolve(dataDir, "..", "skills", "model-roster", "scripts", "set-agent-model.py");
+    const repoScript = path.resolve(dataDir, "..", "skills", "model-roster", "scripts", scriptName);
     if (fs.existsSync(repoScript)) {
       return repoScript;
     }
@@ -34,9 +43,17 @@ function resolveSetModelScriptPath(): string | null {
     "skills",
     "model-roster",
     "scripts",
-    "set-agent-model.py",
+    scriptName,
   );
   return fs.existsSync(userScript) ? userScript : null;
+}
+
+function resolveSetModelScriptPath(): string | null {
+  return resolveModelRosterScriptPath("set-agent-model.py");
+}
+
+function resolveSwapRoleScriptPath(): string | null {
+  return resolveModelRosterScriptPath("swap-agent-role.py");
 }
 
 export interface SoftAlias {
@@ -591,6 +608,74 @@ export default Plugin.define({
             );
             const output = stdout.trim() || stderr.trim() || "Updated.";
             return { content: output };
+          },
+        });
+
+        editor.add({
+          name: "swap_uma_role",
+          description:
+            "Swap an Umamusume into an active capability tier role in ~/.config/opencode/uma-roster.json (use uma='reset' to restore baseline primaries).",
+          input: {
+            type: "object",
+            properties: {
+              role: {
+                type: "string",
+                enum: [...UMA_ROSTER_ROLES],
+              },
+              uma: {
+                type: "string",
+                minLength: 1,
+              },
+            },
+            required: ["role", "uma"],
+            additionalProperties: false,
+          },
+          execute: async (input, context) => {
+            const raw = (typeof input === "object" && input !== null ? input : {}) as {
+              role?: unknown;
+              uma?: unknown;
+            };
+            const role = typeof raw.role === "string" ? raw.role.trim() : "";
+            const uma = typeof raw.uma === "string" ? raw.uma.trim() : "";
+            if (!UMA_ROSTER_ROLES.includes(role as (typeof UMA_ROSTER_ROLES)[number])) {
+              throw new Error(
+                `Invalid role '${role}'. Expected one of: ${UMA_ROSTER_ROLES.join(", ")}`,
+              );
+            }
+            if (!uma || /[\r\n\0]/.test(uma)) {
+              throw new Error(
+                "Invalid uma: expected a non-empty single-line Uma name, alias, or 'reset'.",
+              );
+            }
+            const scriptPath = resolveSwapRoleScriptPath();
+            if (!scriptPath) {
+              throw new Error("Could not locate skills/model-roster/scripts/swap-agent-role.py");
+            }
+            try {
+              const { stdout, stderr } = await execFileAsync(
+                "python3",
+                [scriptPath, role, uma],
+                { signal: context.signal, timeout: 10_000 },
+              );
+              const output = stdout.trim() || stderr.trim() || "Updated.";
+              return { content: output };
+            } catch (err) {
+              const execErr = err as {
+                code?: unknown;
+                killed?: boolean;
+                stdout?: unknown;
+                stderr?: unknown;
+              };
+              if (!execErr.killed && typeof execErr.code === "number") {
+                const errOut =
+                  (typeof execErr.stdout === "string" ? execErr.stdout.trim() : "") ||
+                  (typeof execErr.stderr === "string" ? execErr.stderr.trim() : "");
+                if (errOut) {
+                  return { content: errOut };
+                }
+              }
+              throw err;
+            }
           },
         });
       });
