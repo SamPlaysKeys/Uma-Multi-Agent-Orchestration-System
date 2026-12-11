@@ -52,6 +52,62 @@ agent_tiers:
   biwa: fast_triage
   golshi: scout
 
+# Capability Tier Alternates (Dynamic Roster Swaps via /uma-swap or swap_uma_role)
+# Defines the canonical primary Uma and eligible visiting alternates per tier.
+capability_tier_alternates:
+  workhorse:
+    primary: spe-chan
+    alternates: [mambo, oguri-cap, twin-turbo]
+  debugger:
+    primary: super-creek
+    alternates: [mcqueen, rice-shower, nice-nature]
+  researcher:
+    primary: tachyon
+    alternates: [manhattan-cafe, mihono-bourbon, neo-universe]
+  fast_triage:
+    primary: biwa
+    alternates: [narita-taishin, symboli-kris-s]
+  scout:
+    primary: golshi
+    alternates: [twin-turbo, haru-urara]
+
+# Friendly Alias Resolution for Tier Primaries & Alternates
+alternate_aliases:
+  # Primaries
+  spe: spe-chan
+  special-week: spe-chan
+  creek: super-creek
+  gship: golshi
+  goldship: golshi
+  gold-ship: golshi
+  # Workhorse alternates
+  mambo: mambo
+  machitan: mambo
+  matikanetannhauser: mambo
+  oguri: oguri-cap
+  ogurin: oguri-cap
+  turbo: twin-turbo
+  twinturbo: twin-turbo
+  # Debugger alternates
+  mcqueen: mcqueen
+  mejiro-mcqueen: mcqueen
+  rice: rice-shower
+  nature: nice-nature
+  natie: nice-nature
+  # Researcher alternates
+  cafe: manhattan-cafe
+  bourbon: mihono-bourbon
+  mihono: mihono-bourbon
+  neo: neo-universe
+  universe: neo-universe
+  # Fast Triage alternates
+  taishin: narita-taishin
+  kris-s: symboli-kris-s
+  kris: symboli-kris-s
+  # Scout alternates
+  urara: haru-urara
+  haru: haru-urara
+
 # Provider Presets
 # All agents utilize the selected provider family with models tuned to their tier:
 presets:
