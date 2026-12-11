@@ -2,6 +2,7 @@
 set -euo pipefail
 
 OPENCODE_DIR="${HOME}/.config/opencode"
+UMA_DIR="${HOME}/.uma"
 # Resolve real directory path even if install.sh itself is invoked through a symlink
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
@@ -45,6 +46,44 @@ echo "⚙️  Installation mode: ${MODE}"
 mkdir -p "${OPENCODE_DIR}/agents"
 mkdir -p "${OPENCODE_DIR}/skills"
 mkdir -p "${OPENCODE_DIR}/commands"
+mkdir -p "${UMA_DIR}"
+
+# Seed ~/.uma/settings.json with default settings if missing
+if [ ! -f "${UMA_DIR}/settings.json" ]; then
+  cat > "${UMA_DIR}/settings.json" <<'EOF'
+{
+  "events": {
+    "enabled": true,
+    "time_of_day": true
+  },
+  "cameos": {
+    "enabled": true
+  }
+}
+EOF
+  echo "⚙️  Seeded default settings: ${UMA_DIR}/settings.json"
+fi
+
+# Seed or migrate ~/.uma/roster.json
+if [ ! -f "${UMA_DIR}/roster.json" ]; then
+  if [ -f "${OPENCODE_DIR}/uma-roster.json" ]; then
+    cp "${OPENCODE_DIR}/uma-roster.json" "${UMA_DIR}/roster.json"
+    echo "📋 Migrated roster: ${OPENCODE_DIR}/uma-roster.json -> ${UMA_DIR}/roster.json"
+  else
+    cat > "${UMA_DIR}/roster.json" <<'EOF'
+{
+  "roles": {
+    "workhorse": "spe-chan",
+    "debugger": "super-creek",
+    "researcher": "tachyon",
+    "fast_triage": "biwa",
+    "scout": "golshi"
+  }
+}
+EOF
+    echo "📋 Seeded baseline roster: ${UMA_DIR}/roster.json"
+  fi
+fi
 
 # Ensure Python helper scripts in the repo are executable
 chmod +x "${SCRIPT_DIR}/skills/model-roster/scripts/"*.py 2>/dev/null || true

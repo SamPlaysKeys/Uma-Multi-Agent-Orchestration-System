@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +10,140 @@ export interface CampusActivity {
 
 export interface CampusActivitiesData {
   pools?: Record<string, unknown>;
+}
+
+export interface UmaSettings {
+  events: {
+    enabled: boolean;
+    time_of_day: boolean;
+  };
+  cameos: {
+    enabled: boolean;
+  };
+}
+
+export type TimeOfDayEventType = "night_owl" | "afternoon_tea" | "morning_run";
+
+export const DEFAULT_UMA_SETTINGS: UmaSettings = {
+  events: {
+    enabled: true,
+    time_of_day: true,
+  },
+  cameos: {
+    enabled: true,
+  },
+};
+
+export const CAMPUS_EVENT_DESCRIPTIONS: Record<TimeOfDayEventType, string> = {
+  night_owl:
+    "Late-night hours at Tracen Academy. Dorm lights are mostly out while a few night owls prowl the hallways, labs, and rooftops.",
+  afternoon_tea:
+    "Afternoon tea time at Tracen Academy. The courtyard and lounge are filled with Earl Grey aroma, seasonal pastries, and relaxed chatter.",
+  morning_run:
+    "Early morning track hours at Tracen Academy. Crisp sunrise air hangs over the turf course as runners kick off their morning sprints.",
+};
+
+let cachedSettingsPath: string | null = null;
+let cachedSettingsMtimeMs: number | null = null;
+let cachedSettingsValue: UmaSettings | null = null;
+
+export function getUmaSettingsPath(): string {
+  const override = process.env.UMA_SETTINGS_PATH?.trim();
+  if (override) {
+    if (override === "~") {
+      return os.homedir();
+    }
+    if (override.startsWith("~/") || override.startsWith("~\\")) {
+      return path.join(os.homedir(), override.slice(2));
+    }
+    return override;
+  }
+  return path.join(os.homedir(), ".uma", "settings.json");
+}
+
+function cloneDefaultSettings(): UmaSettings {
+  return {
+    events: { ...DEFAULT_UMA_SETTINGS.events },
+    cameos: { ...DEFAULT_UMA_SETTINGS.cameos },
+  };
+}
+
+export function normalizeUmaSettings(raw: unknown): UmaSettings {
+  const defaults = cloneDefaultSettings();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return defaults;
+  }
+  const obj = raw as { events?: unknown; cameos?: unknown };
+  if (typeof obj.events === "object" && obj.events !== null && !Array.isArray(obj.events)) {
+    const ev = obj.events as { enabled?: unknown; time_of_day?: unknown };
+    if (typeof ev.enabled === "boolean") {
+      defaults.events.enabled = ev.enabled;
+    }
+    if (typeof ev.time_of_day === "boolean") {
+      defaults.events.time_of_day = ev.time_of_day;
+    }
+  }
+  if (typeof obj.cameos === "object" && obj.cameos !== null && !Array.isArray(obj.cameos)) {
+    const cam = obj.cameos as { enabled?: unknown };
+    if (typeof cam.enabled === "boolean") {
+      defaults.cameos.enabled = cam.enabled;
+    }
+  }
+  return defaults;
+}
+
+/**
+ * Loads ~/.uma/settings.json (or UMA_SETTINGS_PATH), using an mtime cache
+ * so changes from /uma-events or set_uma_events take effect immediately.
+ */
+export function loadUmaSettings(settingsPath: string = getUmaSettingsPath()): UmaSettings {
+  try {
+    const stat = fs.statSync(settingsPath);
+    if (
+      cachedSettingsValue &&
+      cachedSettingsPath === settingsPath &&
+      cachedSettingsMtimeMs === stat.mtimeMs
+    ) {
+      return cachedSettingsValue;
+    }
+    const raw = fs.readFileSync(settingsPath, "utf-8");
+    const parsed = normalizeUmaSettings(JSON.parse(raw));
+    cachedSettingsPath = settingsPath;
+    cachedSettingsMtimeMs = stat.mtimeMs;
+    cachedSettingsValue = parsed;
+    return parsed;
+  } catch {
+    cachedSettingsPath = null;
+    cachedSettingsMtimeMs = null;
+    cachedSettingsValue = null;
+    return cloneDefaultSettings();
+  }
+}
+
+export function getActiveTimeOfDayEvent(
+  settings: UmaSettings,
+  now: Date = new Date(),
+): TimeOfDayEventType | null {
+  if (settings.events.enabled === false || settings.events.time_of_day === false) {
+    return null;
+  }
+  const hour = now.getHours();
+  if (hour >= 21 || hour < 5) {
+    return "night_owl";
+  }
+  if (hour >= 14 && hour < 16) {
+    return "afternoon_tea";
+  }
+  if (hour >= 6 && hour < 9) {
+    return "morning_run";
+  }
+  return null;
+}
+
+export function formatEventTimeString(now: Date = new Date()): string {
+  const hours = String(now.getHours()).padStart(2, "0");
+  const minutes = String(now.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
 }
 
 /**
@@ -195,4 +330,32 @@ export function pickWeightedActivity(
 
   const activePool = candidates.length > 0 ? candidates : pool;
   return pickWeighted(activePool, (item) => item.weight, rng)?.text ?? "";
+}
+
+/**
+ * Loads campus activities for an active time-of-day event pool if available and non-empty,
+ * otherwise falling back to the `default` pool (or `fallbackTexts`).
+ */
+export function loadCampusActivitiesForEvent(
+  filePath: string | null,
+  fallbackTexts: readonly string[],
+  activeEvent: TimeOfDayEventType | null,
+): CampusActivity[] {
+  if (filePath) {
+    const raw = loadJsonSafe<unknown>(filePath);
+    if (activeEvent) {
+      const eventPool = parseCampusActivities(raw, activeEvent);
+      if (eventPool.length > 0) {
+        return eventPool;
+      }
+    }
+    const defaultPool = parseCampusActivities(raw, "default");
+    if (defaultPool.length > 0) {
+      return defaultPool;
+    }
+  }
+
+  return fallbackTexts
+    .filter((text) => typeof text === "string" && text.trim().length > 0)
+    .map((text) => ({ text, weight: 1 }));
 }

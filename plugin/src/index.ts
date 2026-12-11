@@ -4,7 +4,18 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { promisify } from "node:util";
-import { loadJsonSafe, pickWeighted, resolveDataDir } from "./data.js";
+import {
+  CAMPUS_EVENT_DESCRIPTIONS,
+  UmaSettings,
+  formatEventTimeString,
+  getActiveTimeOfDayEvent,
+  loadJsonSafe,
+  loadUmaSettings,
+  parseCampusActivities,
+  pickWeighted,
+  pickWeightedActivity,
+  resolveDataDir,
+} from "./data.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -27,6 +38,8 @@ const UMA_ROSTER_ROLES = [
   "scout",
   "all",
 ] as const;
+
+const UMA_EVENT_ACTIONS = ["on", "off", "toggle", "status", "reset"] as const;
 
 function resolveModelRosterScriptPath(scriptName: string): string | null {
   const dataDir = resolveDataDir(import.meta.url);
@@ -54,6 +67,10 @@ function resolveSetModelScriptPath(): string | null {
 
 function resolveSwapRoleScriptPath(): string | null {
   return resolveModelRosterScriptPath("swap-agent-role.py");
+}
+
+function resolveManageSettingsScriptPath(): string | null {
+  return resolveModelRosterScriptPath("manage-uma-settings.py");
 }
 
 export interface SoftAlias {
@@ -101,6 +118,9 @@ export interface ContextHookEvent {
 export interface ContextHookOptions {
   cameosData?: CameoData | null;
   nicknamesData?: NicknameData | null;
+  activitiesData?: unknown;
+  settings?: UmaSettings | (() => UmaSettings);
+  now?: () => Date;
   rng?: () => number;
 }
 
@@ -259,7 +279,9 @@ interface SoftAliasCandidate {
 
 export function createContextHandler(options: ContextHookOptions = {}) {
   const dataDir =
-    options.cameosData === undefined || options.nicknamesData === undefined
+    options.cameosData === undefined ||
+    options.nicknamesData === undefined ||
+    options.activitiesData === undefined
       ? resolveDataDir(import.meta.url)
       : null;
 
@@ -275,6 +297,12 @@ export function createContextHandler(options: ContextHookOptions = {}) {
       : dataDir
         ? loadJsonSafe<NicknameData>(path.join(dataDir, "uma_nicknames.json"))
         : null;
+  const activitiesData =
+    options.activitiesData !== undefined
+      ? options.activitiesData
+      : dataDir
+        ? loadJsonSafe<unknown>(path.join(dataDir, "campus-activities.json"))
+        : null;
 
   const rng = options.rng ?? Math.random;
 
@@ -285,6 +313,7 @@ export function createContextHandler(options: ContextHookOptions = {}) {
   const lastCameoBySession = new Map<string, string>();
   const ambientCameoByTurn = new Map<string, CameoCharacter | null>();
   const softRollByTurn = new Map<string, CameoCharacter | null>();
+  const eventActivityByTurn = new Map<string, string>();
 
   const cameoByName = new Map<string, CameoCharacter>();
   for (const character of cameoCharacters) {
@@ -413,6 +442,38 @@ export function createContextHandler(options: ContextHookOptions = {}) {
       typeof rawUserMsgId === "string" && rawUserMsgId.length > 0 ? rawUserMsgId : null;
     const turnKey = sessionKey && userMsgId ? `${sessionKey}:${userMsgId}` : null;
     const isUserTurn = messages.at(-1)?.role === "user";
+
+    const currentSettings =
+      typeof options.settings === "function"
+        ? options.settings()
+        : (options.settings ?? loadUmaSettings());
+    const currentNow = options.now ? options.now() : new Date();
+    const activeEvent = getActiveTimeOfDayEvent(currentSettings, currentNow);
+
+    if (activeEvent && Array.isArray(event.system)) {
+      const eventTurnKey = turnKey ? `${turnKey}:${activeEvent}` : null;
+      let sceneText = eventTurnKey ? eventActivityByTurn.get(eventTurnKey) : undefined;
+      if (sceneText === undefined) {
+        const pool = parseCampusActivities(activitiesData, activeEvent);
+        sceneText = pool.length > 0 ? pickWeightedActivity(pool, null, rng) : "";
+        if (eventTurnKey) {
+          setBounded(eventActivityByTurn, eventTurnKey, sceneText);
+        }
+      }
+      const baseDesc = CAMPUS_EVENT_DESCRIPTIONS[activeEvent];
+      const description = sceneText
+        ? `${baseDesc}\nCurrent campus scene: ${sceneText}`
+        : baseDesc;
+      const timeString = formatEventTimeString(currentNow);
+      event.system.push({
+        type: "text",
+        text: `<campus-event type="${escapeXml(activeEvent)}" time="${escapeXml(timeString)}">\n${escapeXml(description)}\n</campus-event>`,
+      });
+    }
+
+    if (currentSettings.cameos.enabled === false) {
+      return;
+    }
 
     let dropInCharacter: CameoCharacter | null = null;
     let matchedAlias = "";
@@ -614,7 +675,7 @@ export default Plugin.define({
         editor.add({
           name: "swap_uma_role",
           description:
-            "Swap an Umamusume into an active capability tier role in ~/.config/opencode/uma-roster.json (use uma='reset' to restore baseline primaries).",
+            "Swap an Umamusume into an active capability tier role in ~/.uma/roster.json (use uma='reset' to restore baseline primaries).",
           input: {
             type: "object",
             properties: {
@@ -655,6 +716,63 @@ export default Plugin.define({
               const { stdout, stderr } = await execFileAsync(
                 "python3",
                 [scriptPath, role, uma],
+                { signal: context.signal, timeout: 10_000 },
+              );
+              const output = stdout.trim() || stderr.trim() || "Updated.";
+              return { content: output };
+            } catch (err) {
+              const execErr = err as {
+                code?: unknown;
+                killed?: boolean;
+                stdout?: unknown;
+                stderr?: unknown;
+              };
+              if (!execErr.killed && typeof execErr.code === "number") {
+                const errOut =
+                  (typeof execErr.stdout === "string" ? execErr.stdout.trim() : "") ||
+                  (typeof execErr.stderr === "string" ? execErr.stderr.trim() : "");
+                if (errOut) {
+                  return { content: errOut };
+                }
+              }
+              throw err;
+            }
+          },
+        });
+
+        editor.add({
+          name: "set_uma_events",
+          description:
+            "Configure Uma OS realtime campus events in ~/.uma/settings.json (on, off, toggle, status, or reset).",
+          input: {
+            type: "object",
+            properties: {
+              action: {
+                type: "string",
+                enum: [...UMA_EVENT_ACTIONS],
+              },
+            },
+            required: ["action"],
+            additionalProperties: false,
+          },
+          execute: async (input, context) => {
+            const raw = (typeof input === "object" && input !== null ? input : {}) as {
+              action?: unknown;
+            };
+            const action = typeof raw.action === "string" ? raw.action.trim() : "";
+            if (!UMA_EVENT_ACTIONS.includes(action as (typeof UMA_EVENT_ACTIONS)[number])) {
+              throw new Error(
+                `Invalid action '${action}'. Expected one of: ${UMA_EVENT_ACTIONS.join(", ")}`,
+              );
+            }
+            const scriptPath = resolveManageSettingsScriptPath();
+            if (!scriptPath) {
+              throw new Error("Could not locate skills/model-roster/scripts/manage-uma-settings.py");
+            }
+            try {
+              const { stdout, stderr } = await execFileAsync(
+                "python3",
+                [scriptPath, "events", action],
                 { signal: context.signal, timeout: 10_000 },
               );
               const output = stdout.trim() || stderr.trim() || "Updated.";

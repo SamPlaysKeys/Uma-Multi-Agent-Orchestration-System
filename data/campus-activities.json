@@ -97,6 +97,68 @@
         "text": "Special Week accidentally ordered ten extra-large carrot parfaits instead of one...",
         "weight": 2
       }
+    ],
+    "night_owl": [
+      {
+        "text": "Gold Ship spotted in night-vision goggles scaling the cafeteria roof looking for secret yakisoba caches",
+        "weight": 10
+      },
+      {
+        "text": "Super Creek quietly patrolling the dorm hallways with warm chamomile milk and extra blankets",
+        "weight": 10
+      },
+      {
+        "text": "Symboli Rudolf burning the midnight oil in the student council office, reviewing next season's budget",
+        "weight": 10
+      },
+      {
+        "text": "Agnes Tachyon's laboratory window glowing an eerie neon green in the darkness",
+        "weight": 10
+      },
+      {
+        "text": "Manhattan Cafe sitting quietly on the dormitory fire escape, whispering to her friend in the dark",
+        "weight": 10
+      },
+      {
+        "text": "Twin Turbo sleep-running laps around the track before crashing face-first into the grass",
+        "weight": 10
+      }
+    ],
+    "afternoon_tea": [
+      {
+        "text": "Mejiro McQueen enjoying an immaculate 3:00 PM Earl Grey tea service with seasonal fruit tarts",
+        "weight": 10
+      },
+      {
+        "text": "Rice Shower happily sharing a strawberry pastry with Super Creek in the courtyard",
+        "weight": 10
+      },
+      {
+        "text": "Oguri Cap demolishing an entire 3-tier pastry tower in the cafeteria while everyone stares",
+        "weight": 10
+      },
+      {
+        "text": "Special Week and Seiun Sky relaxing on the grass with carrot mochi",
+        "weight": 10
+      }
+    ],
+    "morning_run": [
+      {
+        "text": "Special Week sprinting across the turf track at sunrise, shouting enthusiastic greetings to everyone",
+        "weight": 10
+      },
+      {
+        "text": "Twin Turbo bursting out of the starting gates at 6:00 AM with zero warm-up",
+        "weight": 10
+      },
+      {
+        "text": "Symboli Rudolf doing disciplined morning stretches with Mejiro Ramonu",
+        "weight": 10
+      },
+      {
+        "text": "Gold Ship attempting to ride a unicycle across the steep hill training course",
+        "weight": 10
+      }
     ]
   }
 }

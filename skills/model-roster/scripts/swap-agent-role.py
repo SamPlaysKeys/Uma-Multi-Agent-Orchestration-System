@@ -2,7 +2,8 @@
 """
 swap-agent-role.py
 Safely inspect, swap, or reset active Umamusume capability-tier assignments in
-~/.config/opencode/uma-roster.json while preserving baseline defaults.
+~/.uma/roster.json (with ~/.config/opencode/uma-roster.json fallback) while
+preserving baseline defaults.
 """
 
 from __future__ import annotations
@@ -137,7 +138,13 @@ def get_roster_path() -> Path:
     override = os.environ.get("UMA_ROSTER_PATH")
     if override:
         return Path(override).expanduser()
-    return Path.home() / ".config" / "opencode" / "uma-roster.json"
+    primary = Path.home() / ".uma" / "roster.json"
+    if primary.exists():
+        return primary
+    legacy = Path.home() / ".config" / "opencode" / "uma-roster.json"
+    if legacy.exists():
+        return legacy
+    return primary
 
 
 def load_roster_state(
