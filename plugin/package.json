@@ -12,6 +12,8 @@
   "scripts": {
     "build": "tsc",
     "watch": "tsc --watch",
+    "pretest": "npm run build",
+    "test": "node --test test/test-plugin.mjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [

@@ -6,16 +6,22 @@ import * as path from "node:path";
 import { promisify } from "node:util";
 import {
   CAMPUS_EVENT_DESCRIPTIONS,
+  CameoCharacter,
+  CameoData,
+  SoftAlias,
   UmaSettings,
   formatEventTimeString,
   getActiveTimeOfDayEvent,
   loadJsonSafe,
+  loadUmaCameos,
   loadUmaSettings,
   parseCampusActivities,
   pickWeighted,
   pickWeightedActivity,
   resolveDataDir,
 } from "./data.js";
+
+export type { CameoCharacter, CameoData, SoftAlias };
 
 const execFileAsync = promisify(execFile);
 
@@ -73,27 +79,6 @@ function resolveManageSettingsScriptPath(): string | null {
   return resolveModelRosterScriptPath("manage-uma-settings.py");
 }
 
-export interface SoftAlias {
-  text: string;
-  chance: number;
-}
-
-export interface CameoCharacter {
-  name: string;
-  mononym: string;
-  emoji?: string;
-  aliases: string[];
-  soft_aliases?: SoftAlias[];
-  voice: string;
-  mannerisms: string;
-  sample_quote: string;
-  weight?: number;
-}
-
-export interface CameoData {
-  characters: CameoCharacter[];
-}
-
 export interface NicknameData {
   alias_to_canonical?: Record<string, string>;
   roster?: Array<{
@@ -129,7 +114,7 @@ export interface ContextHookOptions {
  * ordinary English/common words and would false-trigger on everyday prose unless
  * explicitly invoked (`@Name` or prefixed by "bring in", "ask", or "call").
  */
-const ALIAS_STOPWORDS = new Set([
+export const ALIAS_STOPWORDS = new Set([
   "ace",
   "acute",
   "bamboo",
@@ -289,7 +274,7 @@ export function createContextHandler(options: ContextHookOptions = {}) {
     options.cameosData !== undefined
       ? options.cameosData
       : dataDir
-        ? loadJsonSafe<CameoData>(path.join(dataDir, "uma_cameos.json"))
+        ? loadUmaCameos(path.join(dataDir, "uma_cameos.json"))
         : null;
   const nicknamesData =
     options.nicknamesData !== undefined
