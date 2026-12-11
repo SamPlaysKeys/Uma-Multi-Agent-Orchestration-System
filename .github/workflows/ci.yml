@@ -1,0 +1,207 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+  pull_request:
+    branches:
+      - main
+      - 'feat/**'
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-tests:
+    name: Plugin Tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['18.x', '20.x', '22.x']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+          cache-dependency-path: plugin/package-lock.json
+
+      - name: Install plugin dependencies
+        working-directory: plugin
+        run: npm ci
+
+      - name: Build plugin
+        working-directory: plugin
+        run: npm run build
+
+      - name: Run plugin tests
+        working-directory: plugin
+        run: npm test
+
+  python-tests:
+    name: Python CLI Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.11', '3.12']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: pip install pyyaml
+
+      - name: Run Python CLI unit tests
+        run: python3 -m unittest discover -v tests
+
+  installer-tests:
+    name: Installer Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+          cache: 'npm'
+          cache-dependency-path: plugin/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python dependencies
+        run: pip install pyyaml
+
+      - name: Install plugin dependencies
+        working-directory: plugin
+        run: npm ci
+
+      - name: Run installer verification script
+        run: bash tests/test_installer.sh
+
+  hygiene-and-lint:
+    name: Hygiene & Frontmatter Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Check forbidden phrases and local user paths
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          forbidden_phrase = "strong" + "est" + " " + "sprint" + "er"
+          user_path_markers = ("/Us" + "ers/", "/ho" + "me/")
+          s6_allowlist = {
+              "BACKLOG.md",
+              "agents/symboli.md",
+              "skills/model-roster/SKILL.md",
+              "skills/model-roster/scripts/discover-models.py",
+          }
+
+          errors = []
+          for rel in tracked:
+              p = pathlib.Path(rel)
+              if not p.is_file():
+                  continue
+              try:
+                  text = p.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+
+              lower = text.lower()
+              if forbidden_phrase in lower:
+                  errors.append(f"Forbidden phrase found in {rel}")
+
+              for lineno, line in enumerate(text.splitlines(), 1):
+                  if any(marker in line for marker in user_path_markers):
+                      if rel in s6_allowlist:
+                          print(f"::warning file={rel},line={lineno}::Pre-existing S6 local path pending scrub")
+                      else:
+                          errors.append(f"Local user path detected in {rel}:{lineno}: {line.strip()}")
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}", file=sys.stderr)
+              sys.exit(1)
+          print("Hygiene check passed: 0 forbidden phrases, 0 new local paths.")
+          PY
+
+      - name: Validate YAML frontmatter, YAML configs, and JSON datasets
+        run: |
+          python3 - <<'PY'
+          import glob
+          import json
+          import pathlib
+          import sys
+          import yaml
+
+          errors = []
+
+          md_files = sorted(
+              glob.glob("agents/*.md")
+              + glob.glob("commands/*.md")
+              + glob.glob("skills/*/SKILL.md")
+          )
+          for f in md_files:
+              text = pathlib.Path(f).read_text(encoding="utf-8")
+              if not text.startswith("---\n"):
+                  errors.append(f"{f}: missing opening YAML frontmatter delimiter '---'")
+                  continue
+              end = text.find("\n---\n", 4)
+              if end == -1:
+                  errors.append(f"{f}: missing closing YAML frontmatter delimiter '---'")
+                  continue
+              try:
+                  parsed = yaml.safe_load(text[4:end])
+                  if not isinstance(parsed, dict) or not parsed:
+                      errors.append(f"{f}: YAML frontmatter must be a non-empty mapping")
+              except Exception as exc:
+                  errors.append(f"{f}: invalid YAML frontmatter: {exc}")
+
+          for yf in sorted(["uma-config.yaml", *glob.glob(".github/workflows/*.yml")]):
+              try:
+                  yaml.safe_load(pathlib.Path(yf).read_text(encoding="utf-8"))
+              except Exception as exc:
+                  errors.append(f"{yf}: invalid YAML: {exc}")
+
+          for jf in sorted(glob.glob("data/*.json")):
+              try:
+                  json.loads(pathlib.Path(jf).read_text(encoding="utf-8"))
+              except Exception as exc:
+                  errors.append(f"{jf}: invalid JSON: {exc}")
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Lint check passed: {len(md_files)} markdown frontmatters, YAML configs, and data JSONs valid.")
+          PY

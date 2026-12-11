@@ -8,6 +8,27 @@ export interface CampusActivity {
   weight: number;
 }
 
+export interface SoftAlias {
+  text: string;
+  chance: number;
+}
+
+export interface CameoCharacter {
+  name: string;
+  mononym: string;
+  emoji?: string;
+  aliases: string[];
+  soft_aliases?: SoftAlias[];
+  voice: string;
+  mannerisms: string;
+  sample_quote: string;
+  weight?: number;
+}
+
+export interface CameoData {
+  characters: CameoCharacter[];
+}
+
 export interface CampusActivitiesData {
   pools?: Record<string, unknown>;
 }
@@ -330,6 +351,32 @@ export function pickWeightedActivity(
 
   const activePool = candidates.length > 0 ? candidates : pool;
   return pickWeighted(activePool, (item) => item.weight, rng)?.text ?? "";
+}
+
+/**
+ * Loads campus cameo dossiers from `filePath` (or the resolved `data/uma_cameos.json`).
+ * Returns null if the file is missing, unreadable, or lacks a `characters` array.
+ */
+export function loadUmaCameos(filePath?: string | null): CameoData | null {
+  const targetPath =
+    filePath !== undefined
+      ? filePath
+      : (() => {
+          const dataDir = resolveDataDir(import.meta.url);
+          return dataDir ? path.join(dataDir, "uma_cameos.json") : null;
+        })();
+  if (!targetPath) {
+    return null;
+  }
+  const raw = loadJsonSafe<unknown>(targetPath);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const characters = (raw as { characters?: unknown }).characters;
+  if (!Array.isArray(characters)) {
+    return null;
+  }
+  return raw as CameoData;
 }
 
 /**
