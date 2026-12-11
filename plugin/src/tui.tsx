@@ -3,7 +3,9 @@ import * as path from "node:path";
 import { createSignal } from "solid-js";
 import { FALLBACK_CAMPUS_ACTIVITIES } from "./banner.js";
 import {
-  loadCampusActivities,
+  getActiveTimeOfDayEvent,
+  loadCampusActivitiesForEvent,
+  loadUmaSettings,
   pickWeightedActivity,
   resolveDataDir,
 } from "./data.js";
@@ -21,13 +23,23 @@ export default Plugin.define({
   setup(context) {
     const dataDir = resolveDataDir(import.meta.url);
     const activitiesPath = dataDir ? path.join(dataDir, "campus-activities.json") : null;
-    const activities = loadCampusActivities(activitiesPath, FALLBACK_CAMPUS_ACTIVITIES);
+
+    const selectNextActivity = (prev?: string) => {
+      const settings = loadUmaSettings();
+      const activeEvent = getActiveTimeOfDayEvent(settings);
+      const pool = loadCampusActivitiesForEvent(
+        activitiesPath,
+        FALLBACK_CAMPUS_ACTIVITIES,
+        activeEvent,
+      );
+      return pickWeightedActivity(pool, prev);
+    };
 
     // Slower, gentle refresh cycle (every 25 seconds) with weighted gacha pulls
-    const [activity, setActivity] = createSignal(pickWeightedActivity(activities));
+    const [activity, setActivity] = createSignal(selectNextActivity());
 
     const interval = setInterval(() => {
-      setActivity((prev) => pickWeightedActivity(activities, prev));
+      setActivity((prev) => selectNextActivity(prev));
     }, 25000);
 
     // Home screen: Keep it clean and peaceful

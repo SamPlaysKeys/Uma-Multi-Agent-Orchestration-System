@@ -91,7 +91,10 @@
   - Must apply the same `ALIAS_STOPWORDS` / explicit-invocation gating as the context hook (so it cannot bypass the gate), and needs automated tests (ties into `S4`).
   - **Conduct drift check**: Shared conduct rules are currently duplicated across `agents/symboli.md`, `agents/tracen-lounge.md`, and `AGENTS.md` (OpenCode agent markdown has no include/partial mechanism) — watch for drift when editing conduct text.
 - [ ] **Per-cameo speaker-tag `emoji` selection**: Haru Urara now uses `🌸` via the optional `emoji` field in `data/uma_cameos.json`; the other 24 dossiers have no `emoji` yet and default to `🎀` (Trainer to pick remaining emojis later; a field-validity lint/test check ties into `S4`).
-- [ ] *(Idea slot — ready for Trainer's notes)*
+- [ ] **Animated Running Uma for OpenCode "Working" State (TUI)**:
+  - Replace or enhance the generic OpenCode thinking/tool-execution spinner in `plugin/src/tui.tsx` with a tiny animated pixel-art or multi-frame ASCII/chibi running Umamusume galloping across the prompt footer or progress bar while tool execution / model thinking is in progress.
+  - Explore `@opentui/core` / `@opentui/solid` custom component integration in `plugin/src/tui.tsx`.
+  - Option to match the running Uma sprite/animation to the currently active agent (Spe-chan sprinting, Turbo flailing at 200% throttle, Golshi doing bizarre hops, Creek gently pacing).
 
 ---
 
