@@ -95,6 +95,13 @@
   - Explore `@opentui/core` / `@opentui/solid` custom component integration in `plugin/src/tui.tsx`.
   - Option to match the running Uma sprite/animation to the currently active agent (Spe-chan sprinting, Turbo flailing at 200% throttle, Golshi doing bizarre hops, Creek gently pacing).
 
+- [ ] **Configured Agents & Capabilities Sidebar (TUI)**:
+  - Add a persistent sidebar/panel in the OpenCode TUI listing the configured Umamusume agents and what each is capable of, so Trainer can see the squad roster and roles at a glance without leaving the session.
+  - Potential contents per agent: emoji + name/agent ID, active model (from `~/.config/opencode/opencode.json` `agents` block), capability tier/role (from `~/.uma/roster.json`), and a short "best for" line describing strengths (drawn from `agents/*.md`).
+  - The `~/.uma/model-assignments.md` provenance doc is a useful source for a model/rationale detail view or tooltip.
+  - Explore where this hooks into `plugin/src/tui.tsx` — check whether OpenCode V2 exposes a sidebar/panel slot (similar research to Active item #3 and the footer ideas), and whether the panel can refresh when models change via `/uma-model` or `set_uma_model`.
+  - Open details: structured capability metadata (parse agent markdown vs. a maintained data file such as `data/agent-capabilities.json`), whether the panel is always visible or toggled, and how to keep it compact.
+
 ---
 
 ## ✅ Completed Milestones
