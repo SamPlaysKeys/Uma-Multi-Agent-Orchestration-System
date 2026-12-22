@@ -216,7 +216,7 @@ cd Uma-Multi-Agent-Orchestration-System
 | `--copy` | Copies standalone files into `~/.config/opencode/` and marks copied Python scripts executable. | Keeping an isolated snapshot separate from your local git clone. |
 | `--configure` (`-i`) | Runs `python3 scripts/configure.py` before deploying files. | Picking your preferred AI provider preset right away on first install. |
 
-Whenever `./install.sh` runs, it also builds `plugin/` (`npm install && npm run build`) and registers the plugin path automatically in `~/.config/opencode/opencode.jsonc` (or `opencode.json`) and `cli.json` (if present). Without `--configure`, it applies your current `uma-config.yaml` preset via `scripts/configure.py --apply` so your local OpenCode config is immediately ready!
+Whenever `./install.sh` runs, it also builds `plugin/` (`npm install && npm run build`) and registers the plugin path automatically in `~/.config/opencode/opencode.jsonc` (or `opencode.json`) and `cli.json` (if present). Without `--configure`, it applies your current `uma-config.yaml` preset via `scripts/configure.py --apply` so your `~/.uma/models.yaml` configuration is immediately ready!
 
 ### 🎮 Everyday Commands in OpenCode
 
@@ -293,10 +293,74 @@ python3 scripts/configure.py --show
 python3 scripts/configure.py --list-models
 python3 scripts/configure.py --preset aperture        # Also accepts: tailscale, vertex, gemini, openai, anthropic, ollama, lmstudio, free-opencode, etc.
 python3 scripts/configure.py --single-model anthropic/claude-3-7-sonnet
-python3 scripts/configure.py --apply                  # Sync active uma-config.yaml preset to ~/.config/opencode/opencode.jsonc
+python3 scripts/configure.py --apply                  # Sync active uma-config.yaml preset to ~/.uma/models.yaml
+python3 scripts/configure.py --prune-opencode-agents  # Prune static agents.*.model blocks from opencode.jsonc
 ```
 
-> **Local Decoupling**: `configure.py` writes resolved model assignments to `~/.config/opencode/opencode.jsonc` under the `"agents"` key (preserving your existing config and creating a timestamped `.bak.*` backup first). Your `agents/*.md` files stay clean in Git unless you explicitly pass `--update-markdown`. See [`examples/opencode-model-overrides.jsonc`](./examples/opencode-model-overrides.jsonc) for a reference snippet.
+> **Local Decoupling (`~/.uma/models.yaml`)**: `uma-config.yaml` defines the repo's capability tier presets, while user choices and active profiles live in `~/.uma/models.yaml` (loaded in-memory by the `opencode-uma-os` plugin). `configure.py --apply` writes resolved model assignments directly into `~/.uma/models.yaml` under the active profile. Your `agents/*.md` files stay clean in Git unless you explicitly pass `--update-markdown`.
+
+### 📁 Model selection (`~/.uma/models.yaml`)
+
+UMA OS manages agent models through a single, commentable YAML file at `~/.uma/models.yaml`.
+
+#### Schema & Profiles
+```yaml
+# Active profile applied to the squad
+active: frugal
+
+# Default model assigned to visiting guest subagents (guest-* and guestw-*)
+guests: "google-vertex/gemini-3.8-flash"
+
+profiles:
+  frugal:
+    symboli: "google-vertex/gemini-4-carbon"
+    tracen-lounge: "google-vertex/gemini-4-carbon"
+    spe-chan: "google-vertex/gemini-4-hydrogen"
+    super-creek: "google-vertex/gemini-4-carbon"
+    tachyon: "google-vertex/gemini-4-carbon"
+    biwa: "google-vertex/gemini-3.5-flash-lite"
+    golshi: "google-vertex/gemini-3.8-flash"
+
+  full:
+    symboli: "google-vertex/claude-sonnet-5-5@default"
+    tracen-lounge: "google-vertex/claude-sonnet-5-5@default"
+    spe-chan: "google-vertex/gemini-4-hydrogen"
+    super-creek: "google-vertex/claude-sonnet-5-5@default"
+    tachyon: "google-vertex/claude-sonnet-5-5@default"
+    biwa: "google-vertex/gemini-3.5-flash-lite"
+    golshi: "google-vertex/gemini-3.8-flash"
+    guests: "anthropic/claude-3-7-sonnet" # Profiles can override default guest models
+```
+
+Model strings follow `provider/model[#variant]`, splitting on the **first** `/` only, so nested slash IDs (e.g. `aperture-openai-compatible/anthropic/claude-sonnet-5.5`) and `@` qualifiers (e.g. `google-vertex/claude-sonnet-5-5@default`) are preserved intact.
+
+#### Precedence Caveat & One-Time Prune
+OpenCode's configuration layer resolves models in strict order:
+1. Agent Markdown frontmatter (`agents/*.md`)
+2. Plugin in-memory transforms (`ctx.agent.transform`)
+3. `opencode.jsonc` (`agents.<name>.model`)
+
+Because **`opencode.jsonc` always wins over in-memory transforms**, static `agents.*.model` blocks in `~/.config/opencode/opencode.jsonc` prevent `models.yaml` from taking effect.
+- **Conflict Detection**: The plugin automatically detects conflicts between `opencode.jsonc` and `models.yaml` on startup and logs a single actionable warning.
+- **One-Time Migration**: Prune legacy static model overrides from `opencode.jsonc` with either:
+  ```bash
+  python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --prune-opencode-agents
+  # or
+  python3 scripts/configure.py --prune-opencode-agents
+  ```
+  This creates a timestamped backup (`opencode.jsonc.bak.YYYYMMDD_HHMMSS`) before removing only the `agents.*.model` entries, leaving all other settings (permissions, providers, plugins, etc.) completely intact.
+
+#### Profile Management
+Switch profiles or inspect available choices at any time:
+```bash
+/uma-model --profile frugal      # Switch active profile to frugal
+/uma-model --list-profiles       # List available profiles in models.yaml
+```
+Or via the native `set_uma_profile` plugin tool:
+- `set_uma_profile({ profile: "full" })`
+- `set_uma_profile({ profile: "list" })`
+
+> **Note on Live Reload**: The plugin uses `statSync` mtime caching so file edits reload whenever transforms replay, but live in-memory reload during a running server session remains untested. Restarting OpenCode or opening a new chat guarantees updated models take effect.
 
 ### 🔄 In-Session Model Switching (`/uma-model` & `set_uma_model`)
 
@@ -304,16 +368,21 @@ Need to swap a squadmate's model mid-workflow? You have two equivalent ways—bo
 
 1. **Slash Command (`/uma-model`)**:
    ```text
-   /uma-model                                              # Inspect all 7 agents & defaults
+   /uma-model                                              # Inspect all 7 agents, guests & active profile
    /uma-model spe-chan                                     # Inspect Spe-chan's current & baseline model
-   /uma-model golshi opencode/nemotron-3.5-lightning-free  # Override Gold Ship to another cloud flash model
+   /uma-model golshi opencode/nemotron-3.5-lightning-free  # Override Gold Ship in the active profile
+   /uma-model guests anthropic/claude-3-7-sonnet           # Update the default model for guest subagents
    /uma-model all anthropic/claude-3-7-sonnet              # Switch the entire squad at once
    /uma-model spe-chan reset                               # Restore baseline default
+   /uma-model --profile full                               # Switch active profile to 'full'
+   /uma-model --list-profiles                              # List all available profiles
+   /uma-model --prune-opencode-agents                      # Remove legacy static overrides from opencode.jsonc
    ```
    Supports convenient aliases: `rudolf` → `symboli`, `lounge` → `tracen-lounge`, `spe` → `spe-chan`, `creek` → `super-creek`, and `gship` / `goldship` → `golshi`.
-2. **Native Plugin Tools (`set_uma_model`, `swap_uma_role`, `set_uma_events`)**:
+2. **Native Plugin Tools (`set_uma_model`, `set_uma_profile`, `swap_uma_role`, `set_uma_events`)**:
    Agents can also invoke the native tools exposed by `opencode-uma-os`:
-   - `set_uma_model`: `{ agent, model }` (`model: "reset"` restores baseline defaults). OpenCode picks up updated overrides on your next new chat or `/reload`.
+   - `set_uma_model`: `{ agent, model }` (writes to `~/.uma/models.yaml`'s active profile; `model: "reset"` removes the override).
+   - `set_uma_profile`: `{ profile }` (switches `active:` in `~/.uma/models.yaml` or lists profiles with `"list"`).
    - `swap_uma_role`: `{ role, uma }` (`uma: "reset"` restores baseline tier primaries in `~/.uma/roster.json`).
    - `set_uma_events`: `{ action }` (`on`, `off`, `toggle`, `status`, `reset` in `~/.uma/settings.json`).
 
