@@ -334,6 +334,8 @@ profiles:
 
 Model strings follow `provider/model[#variant]`, splitting on the **first** `/` only, so nested slash IDs (e.g. `aperture-openai-compatible/anthropic/claude-sonnet-5.5`) and `@` qualifiers (e.g. `google-vertex/claude-sonnet-5-5@default`) are preserved intact.
 
+> **Comment Preservation**: Writes to `~/.uma/models.yaml` (from `/uma-model`, `set_uma_model`, `set_uma_profile`, and `configure.py --apply`) preserve comments, commented-out lines, and key ordering. `configure.py --apply` updates only its targeted profile block without touching other profiles or surrounding comments.
+
 #### Precedence Caveat & One-Time Prune
 OpenCode's configuration layer resolves models in strict order:
 1. Agent Markdown frontmatter (`agents/*.md`)

@@ -17,6 +17,11 @@ import sys
 from pathlib import Path
 
 try:
+    import ruamel.yaml  # type: ignore[import-untyped]
+except ImportError:
+    ruamel = None  # type: ignore[assignment]
+
+try:
     import yaml
 except ImportError:
     print("⚠️ PyYAML is required. Run: pip install pyyaml")
@@ -146,42 +151,281 @@ def get_opencode_config_path() -> Path:
     return OPENCODE_CONFIG_PATH
 
 
+def update_profile_block_in_yaml_text(
+    text: str, profile: str, models: dict[str, str], set_active: bool = True
+) -> str:
+    if set_active:
+        if re.search(r"^active:\s*.*$", text, flags=re.MULTILINE):
+            text = re.sub(
+                r"^active:\s*.*$", f"active: {profile}", text, count=1, flags=re.MULTILINE
+            )
+        else:
+            text = f"active: {profile}\n" + text
+
+    lines = text.splitlines(keepends=True)
+    p_header_re = re.compile(rf"^[ \t]*{re.escape(profile)}:[ \t]*(?:#.*)?$")
+    in_profiles = False
+    target_start = -1
+    target_end = -1
+    profiles_line_idx = -1
+
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("profiles:"):
+            in_profiles = True
+            profiles_line_idx = idx
+            continue
+        if not in_profiles:
+            continue
+
+        if target_start == -1:
+            if p_header_re.match(line):
+                target_start = idx
+        else:
+            if not stripped:
+                continue
+            indent = len(line) - len(line.lstrip())
+            if indent <= 2:
+                prev = idx - 1
+                while prev > target_start and not lines[prev].strip():
+                    prev -= 1
+                target_end = prev + 1
+                break
+
+    if target_start != -1 and target_end == -1:
+        target_end = len(lines)
+
+    block_lines = [f"  {profile}:\n"]
+    for k, v in models.items():
+        block_lines.append(f'    {k}: "{v}"\n')
+
+    if target_start != -1:
+        lines[target_start:target_end] = block_lines
+    else:
+        insert_idx = (profiles_line_idx + 1) if profiles_line_idx != -1 else len(lines)
+        lines[insert_idx:insert_idx] = block_lines
+
+    return "".join(lines)
+
+
 def update_models_yaml(resolved_models: dict, active_preset: str) -> tuple[bool, Path | None]:
     """Updates ~/.uma/models.yaml with resolved models for the active preset.
     
-    Preserves other profiles and creates a backup if file exists.
+    Preserves all comments, other profiles, and key order.
     """
     target_path = get_models_yaml_path()
     backup_path: Path | None = None
-    data: dict = {}
 
-    if target_path.exists():
-        try:
-            text = target_path.read_text(encoding="utf-8")
-            loaded = yaml.safe_load(text)
-            if isinstance(loaded, dict):
-                data = loaded
-        except Exception:
-            data = {}
-    else:
+    if not target_path.exists():
         target_path.parent.mkdir(parents=True, exist_ok=True)
+        header = (
+            "# ==============================================================================\n"
+            "# 🐎 UMA OS — Umamusume Agent Model Profiles (~/.uma/models.yaml)\n"
+            "# ==============================================================================\n\n"
+            f"active: {active_preset}\n\n"
+            'guests: "google-vertex/gemini-3.8-flash"\n\n'
+            "profiles:\n"
+        )
+        lines = [header, f"  {active_preset}:\n"]
+        for k, v in resolved_models.items():
+            lines.append(f'    {k}: "{v}"\n')
+        target_path.write_text("".join(lines), encoding="utf-8")
+        return True, None
 
-    if "profiles" not in data or not isinstance(data["profiles"], dict):
-        data["profiles"] = {}
+    import datetime
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_path = target_path.parent / f"{target_path.name}.bak.{timestamp}"
+    shutil.copy2(target_path, backup_path)
 
-    data["active"] = active_preset
-    data.setdefault("guests", "google-vertex/gemini-3.8-flash")
-    data["profiles"][active_preset] = {k: v for k, v in resolved_models.items()}
+    if ruamel is not None:
+        ry = ruamel.yaml.YAML()
+        ry.preserve_quotes = True
+        doc = ry.load(target_path.read_text(encoding="utf-8"))
+        doc["active"] = active_preset
+        profiles = doc.setdefault("profiles", {})
+        profiles[active_preset] = {k: v for k, v in resolved_models.items()}
+        with open(target_path, "w", encoding="utf-8") as f:
+            ry.dump(doc, f)
+    else:
+        text = target_path.read_text(encoding="utf-8")
+        updated = update_profile_block_in_yaml_text(
+            text, active_preset, resolved_models, set_active=True
+        )
+        target_path.write_text(updated, encoding="utf-8")
 
-    if target_path.exists():
-        import datetime
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_path = target_path.parent / f"{target_path.name}.bak.{timestamp}"
-        shutil.copy2(target_path, backup_path)
-
-    out_text = yaml.dump(data, sort_keys=False, default_flow_style=False, allow_unicode=True)
-    target_path.write_text(out_text, encoding="utf-8")
     return True, backup_path
+
+
+def prune_jsonc_agents_text(raw: str) -> tuple[bool, str, list[str], list[str]]:
+    """
+    Surgically removes only 'model' properties from inside the 'agents' object in JSONC text.
+    Preserves all comments (// and /* */), indentation, other properties, and trailing commas.
+    Removes an agent entry only if it becomes completely empty.
+    If any agent with 'model' has an unusual/condensed shape, refuses to guess and flags it for manual edit.
+    """
+    m = re.search(r"\"agents\"\s*:\s*\{", raw)
+    if not m:
+        return True, raw, [], []
+
+    open_brace = raw.find("{", m.start())
+    i = open_brace + 1
+    depth = 1
+    in_str = False
+    escaped = False
+    close_brace = -1
+    while i < len(raw):
+        ch = raw[i]
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            i += 1
+        elif ch == "/" and i + 1 < len(raw) and raw[i + 1] == "/":
+            i += 2
+            while i < len(raw) and raw[i] not in ("\n", "\r"):
+                i += 1
+        elif ch == "/" and i + 1 < len(raw) and raw[i + 1] == "*":
+            i += 2
+            while i + 1 < len(raw) and not (raw[i] == "*" and raw[i + 1] == "/"):
+                i += 1
+            i += 2
+        elif ch == "{":
+            depth += 1
+            i += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                close_brace = i
+                break
+            i += 1
+        else:
+            i += 1
+
+    if close_brace == -1:
+        return False, raw, [], ["agents"]
+
+    agents_content = raw[open_brace + 1 : close_brace]
+    agent_regex = re.compile(r"\"([a-zA-Z0-9_\-]+)\"\s*:\s*\{")
+    pos = 0
+    spans: list[tuple[str, int, int, int, int]] = []
+
+    while True:
+        am = agent_regex.search(agents_content, pos)
+        if not am:
+            break
+        agent_name = am.group(1)
+        b_start = open_brace + 1 + am.end() - 1
+        b_i = b_start + 1
+        b_depth = 1
+        b_str = False
+        b_esc = False
+        b_end = -1
+        while b_i < len(raw):
+            c = raw[b_i]
+            if b_str:
+                if b_esc:
+                    b_esc = False
+                elif c == "\\":
+                    b_esc = True
+                elif c == '"':
+                    b_str = False
+                b_i += 1
+                continue
+            if c == '"':
+                b_str = True
+                b_i += 1
+            elif c == "/" and b_i + 1 < len(raw) and raw[b_i + 1] == "/":
+                b_i += 2
+                while b_i < len(raw) and raw[b_i] not in ("\n", "\r"):
+                    b_i += 1
+            elif c == "/" and b_i + 1 < len(raw) and raw[b_i + 1] == "*":
+                b_i += 2
+                while b_i + 1 < len(raw) and not (raw[b_i] == "*" and raw[b_i + 1] == "/"):
+                    b_i += 1
+                b_i += 2
+            elif c == "{":
+                b_depth += 1
+                b_i += 1
+            elif c == "}":
+                b_depth -= 1
+                if b_depth == 0:
+                    b_end = b_i
+                    break
+                b_i += 1
+            else:
+                b_i += 1
+
+        if b_end == -1:
+            return False, raw, [], [agent_name]
+
+        comma_i = b_end + 1
+        while comma_i < len(raw) and raw[comma_i] in (" ", "\t"):
+            comma_i += 1
+        has_comma = comma_i < len(raw) and raw[comma_i] == ","
+        entry_end = comma_i + 1 if has_comma else b_end + 1
+
+        entry_start = open_brace + 1 + am.start()
+        line_start = raw.rfind("\n", 0, entry_start)
+        if line_start != -1 and raw[line_start + 1 : entry_start].strip() == "":
+            entry_start = line_start + 1
+
+        spans.append((agent_name, entry_start, entry_end, b_start, b_end))
+        pos = (b_end + 1) - (open_brace + 1)
+
+    pruned: list[str] = []
+    unsafe: list[str] = []
+    replacements: list[tuple[int, int, str]] = []
+
+    for agent_name, entry_start, entry_end, b_start, b_end in spans:
+        body = raw[b_start + 1 : b_end]
+        if '"model"' not in body:
+            continue
+
+        keys = re.findall(r"\"([a-zA-Z0-9_\-]+)\"\s*:", body)
+        other_keys = [k for k in keys if k != "model"]
+
+        model_line_m = re.search(
+            r"^[ \t]*\"model\"\s*:\s*\"[^\"]*\"[ \t]*,?[ \t]*(?://[^\r\n]*)?$",
+            body,
+            re.MULTILINE,
+        )
+        if not model_line_m:
+            unsafe.append(agent_name)
+            continue
+
+        if len(other_keys) == 0:
+            line_end = raw.find("\n", entry_end)
+            if line_end != -1 and raw[entry_end:line_end].strip() == "":
+                repl_end = line_end + 1
+            else:
+                repl_end = entry_end
+            replacements.append((entry_start, repl_end, ""))
+            pruned.append(agent_name)
+        else:
+            m_abs_start = b_start + 1 + model_line_m.start()
+            m_abs_end = b_start + 1 + model_line_m.end()
+            line_end = raw.find("\n", m_abs_end)
+            if line_end != -1 and raw[m_abs_end:line_end].strip() == "":
+                m_abs_end = line_end + 1
+            replacements.append((m_abs_start, m_abs_end, ""))
+            pruned.append(agent_name)
+
+    if unsafe:
+        return False, raw, [], unsafe
+
+    replacements.sort(key=lambda x: x[0], reverse=True)
+    out = raw
+    for start, end, repl in replacements:
+        out = out[:start] + repl + out[end:]
+
+    return True, out, pruned, []
 
 
 def prune_opencode_agents() -> int:
@@ -191,32 +435,25 @@ def prune_opencode_agents() -> int:
         print(f"📋 No opencode config found at {config_path} to prune.")
         return 0
 
-    text = config_path.read_text(encoding="utf-8")
-    clean_text = re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE)
-    clean_text = re.sub(r"/\*.*?\*/", "", clean_text, flags=re.DOTALL)
-    try:
-        data = json.loads(clean_text)
-    except Exception as exc:
-        print(f"❌ Failed to parse {config_path}: {exc}", file=sys.stderr)
+    raw_text = config_path.read_text(encoding="utf-8")
+    ok, new_text, pruned, unsafe = prune_jsonc_agents_text(raw_text)
+
+    if not ok or unsafe:
+        print(
+            f"⚠️ Could not safely perform automated text-level pruning for unusual agent formatting in {config_path}.",
+            file=sys.stderr,
+        )
+        print(
+            "To prevent destroying comments or formatting, the file was left untouched.",
+            file=sys.stderr,
+        )
+        print(
+            "Please manually remove the 'model' property from these agents:",
+            file=sys.stderr,
+        )
+        for u in unsafe:
+            print(f"  • {u}", file=sys.stderr)
         return 1
-
-    agents = data.get("agents")
-    if not isinstance(agents, dict):
-        print(f"📋 No 'agents' block found in {config_path}.")
-        return 0
-
-    pruned: list[str] = []
-    to_delete: list[str] = []
-
-    for agent_id, entry in list(agents.items()):
-        if isinstance(entry, dict) and "model" in entry:
-            pruned.append(f"{agent_id} ({entry['model']})")
-            del entry["model"]
-            if not entry:
-                to_delete.append(agent_id)
-
-    for agent_id in to_delete:
-        del agents[agent_id]
 
     if not pruned:
         print(f"📋 No agents.*.model entries found in {config_path} to prune.")
@@ -226,7 +463,7 @@ def prune_opencode_agents() -> int:
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_path = config_path.parent / f"{config_path.name}.bak.{timestamp}"
     shutil.copy2(config_path, backup_path)
-    config_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    config_path.write_text(new_text, encoding="utf-8")
 
     print("🍠 All set, Trainer! Pruned static agent model overrides from opencode.jsonc:")
     for item in pruned:
@@ -503,11 +740,21 @@ def main():
         if args.profile not in profiles:
             print(f"❌ Unknown profile '{args.profile}'. Available profiles: {', '.join(profiles.keys())}")
             sys.exit(1)
-        data["active"] = args.profile
-        models_path.write_text(
-            yaml.dump(data, sort_keys=False, default_flow_style=False, allow_unicode=True),
-            encoding="utf-8",
-        )
+        if ruamel is not None:
+            ry = ruamel.yaml.YAML()
+            ry.preserve_quotes = True
+            doc = ry.load(text)
+            doc["active"] = args.profile
+            with open(models_path, "w", encoding="utf-8") as f:
+                ry.dump(doc, f)
+        else:
+            if re.search(r"^active:\s*.*$", text, flags=re.MULTILINE):
+                new_text = re.sub(
+                    r"^active:\s*.*$", f"active: {args.profile}", text, count=1, flags=re.MULTILINE
+                )
+            else:
+                new_text = f"active: {args.profile}\n" + text
+            models_path.write_text(new_text, encoding="utf-8")
         print(f"✓ Switched active profile in {models_path} to '{args.profile}'")
         return
 
