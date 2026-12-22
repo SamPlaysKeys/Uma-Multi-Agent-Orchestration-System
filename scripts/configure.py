@@ -9,6 +9,7 @@ personas from specific endpoints via uma-config.yaml.
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -24,8 +25,39 @@ except ImportError:
 BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = BASE_DIR / "uma-config.yaml"
 AGENTS_DIR = BASE_DIR / "agents"
-OPENCODE_CONFIG_PATH = Path.home() / ".config" / "opencode" / "opencode.jsonc"
-OPENCODE_CONFIG_PATH_FALLBACK = Path.home() / ".config" / "opencode" / "opencode.json"
+
+
+def get_uma_dir() -> Path:
+    override = os.environ.get("UMA_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    return (Path.home() / ".uma").resolve()
+
+
+def get_models_yaml_path() -> Path:
+    override = os.environ.get("UMA_MODELS_PATH")
+    if override:
+        return Path(override).expanduser().resolve()
+    return get_uma_dir() / "models.yaml"
+
+
+def get_opencode_config_path() -> Path:
+    override = os.environ.get("OPENCODE_CONFIG_PATH")
+    if override:
+        return Path(override).expanduser().resolve()
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg).expanduser().resolve() if xdg else Path.home() / ".config"
+    primary = base / "opencode" / "opencode.jsonc"
+    fallback = base / "opencode" / "opencode.json"
+    if primary.exists():
+        return primary
+    if fallback.exists():
+        return fallback
+    return primary
+
+
+OPENCODE_CONFIG_PATH = get_opencode_config_path()
+OPENCODE_CONFIG_PATH_FALLBACK = get_opencode_config_path()
 
 # Map of agent names to their markdown filenames
 AGENT_FILES = {
@@ -114,52 +146,95 @@ def get_opencode_config_path() -> Path:
     return OPENCODE_CONFIG_PATH
 
 
-def update_opencode_jsonc(resolved_models: dict) -> bool:
-    """Updates the 'agents' block in ~/.config/opencode/opencode.jsonc.
+def update_models_yaml(resolved_models: dict, active_preset: str) -> tuple[bool, Path | None]:
+    """Updates ~/.uma/models.yaml with resolved models for the active preset.
     
-    Preserves all other config (schema, model, default_agent, providers, plugins, etc.).
-    Creates a timestamped backup before modifying an existing file.
+    Preserves other profiles and creates a backup if file exists.
     """
-    target_path = get_opencode_config_path()
-    if not target_path.exists():
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        data = {
-            "$schema": "https://opencode.ai/config.json",
-            "agents": {}
-        }
-    else:
-        text = target_path.read_text(encoding="utf-8")
-        # Strip comments for parsing if needed or parse standard JSON
-        clean_text = re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE)
-        clean_text = re.sub(r"/\*.*?\*/", "", clean_text, flags=re.DOTALL)
+    target_path = get_models_yaml_path()
+    backup_path: Path | None = None
+    data: dict = {}
+
+    if target_path.exists():
         try:
-            data = json.loads(clean_text)
+            text = target_path.read_text(encoding="utf-8")
+            loaded = yaml.safe_load(text)
+            if isinstance(loaded, dict):
+                data = loaded
         except Exception:
-            # Fallback to empty structure if invalid
             data = {}
+    else:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if "agents" not in data or not isinstance(data["agents"], dict):
-        data["agents"] = {}
+    if "profiles" not in data or not isinstance(data["profiles"], dict):
+        data["profiles"] = {}
 
-    changed = False
-    for agent_id, model_id in resolved_models.items():
-        if agent_id not in data["agents"]:
-            data["agents"][agent_id] = {}
-        if data["agents"][agent_id].get("model") != model_id:
-            data["agents"][agent_id]["model"] = model_id
-            changed = True
+    data["active"] = active_preset
+    data.setdefault("guests", "google-vertex/gemini-3.8-flash")
+    data["profiles"][active_preset] = {k: v for k, v in resolved_models.items()}
 
-    if changed:
-        # Create a backup before writing changes
-        if target_path.exists():
-            import datetime
-            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            backup_path = target_path.parent / f"{target_path.name}.bak.{timestamp}"
-            shutil.copy2(target_path, backup_path)
+    if target_path.exists():
+        import datetime
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_path = target_path.parent / f"{target_path.name}.bak.{timestamp}"
+        shutil.copy2(target_path, backup_path)
 
-        target_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    out_text = yaml.dump(data, sort_keys=False, default_flow_style=False, allow_unicode=True)
+    target_path.write_text(out_text, encoding="utf-8")
+    return True, backup_path
 
-    return changed
+
+def prune_opencode_agents() -> int:
+    """Removes agents.*.model entries from opencode.jsonc while preserving everything else."""
+    config_path = get_opencode_config_path()
+    if not config_path.exists():
+        print(f"📋 No opencode config found at {config_path} to prune.")
+        return 0
+
+    text = config_path.read_text(encoding="utf-8")
+    clean_text = re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE)
+    clean_text = re.sub(r"/\*.*?\*/", "", clean_text, flags=re.DOTALL)
+    try:
+        data = json.loads(clean_text)
+    except Exception as exc:
+        print(f"❌ Failed to parse {config_path}: {exc}", file=sys.stderr)
+        return 1
+
+    agents = data.get("agents")
+    if not isinstance(agents, dict):
+        print(f"📋 No 'agents' block found in {config_path}.")
+        return 0
+
+    pruned: list[str] = []
+    to_delete: list[str] = []
+
+    for agent_id, entry in list(agents.items()):
+        if isinstance(entry, dict) and "model" in entry:
+            pruned.append(f"{agent_id} ({entry['model']})")
+            del entry["model"]
+            if not entry:
+                to_delete.append(agent_id)
+
+    for agent_id in to_delete:
+        del agents[agent_id]
+
+    if not pruned:
+        print(f"📋 No agents.*.model entries found in {config_path} to prune.")
+        return 0
+
+    import datetime
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_path = config_path.parent / f"{config_path.name}.bak.{timestamp}"
+    shutil.copy2(config_path, backup_path)
+    config_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    print("🍠 All set, Trainer! Pruned static agent model overrides from opencode.jsonc:")
+    for item in pruned:
+        print(f"  • pruned: {item}")
+    print(f"📦 Backup saved: {backup_path}")
+    print(f"✅ Config saved: {config_path} (~Spe-chan)")
+    print("💡 In-memory models from ~/.uma/models.yaml will now take effect! Run `/reload` to apply.")
+    return 0
 
 
 def update_agent_markdown(agent_id: str, model_id: str) -> bool:
@@ -193,7 +268,7 @@ def update_agent_markdown(agent_id: str, model_id: str) -> bool:
 
 
 def apply_configuration(config: dict, quiet: bool = False, update_markdown: bool = False):
-    """Applies the resolved models from config into opencode.jsonc and optionally markdown files."""
+    """Applies the resolved models from config into ~/.uma/models.yaml and optionally markdown files."""
     resolved = resolve_agent_models(config)
     preset_name = config.get("active_preset", "custom")
 
@@ -201,8 +276,8 @@ def apply_configuration(config: dict, quiet: bool = False, update_markdown: bool
         print(f"\n🐎 [UMA OS] Applying Model Configuration (Preset: {preset_name})")
         print("=" * 65)
 
-    jsonc_updated = update_opencode_jsonc(resolved)
-    cfg_path = get_opencode_config_path()
+    models_updated, backup_path = update_models_yaml(resolved, preset_name)
+    models_path = get_models_yaml_path()
 
     updated_count = 0
     if update_markdown:
@@ -217,11 +292,13 @@ def apply_configuration(config: dict, quiet: bool = False, update_markdown: bool
             print(f" ✓ {display:<22} ({tier:<12}) -> {model_id}")
 
         print("=" * 65)
-        print(f"✅ Local OpenCode config synced: {cfg_path}")
+        print(f"✅ Model configuration saved: {models_path} (profile: {preset_name})")
+        if backup_path:
+            print(f"📦 Backup saved: {backup_path}")
         if update_markdown:
             print(f"📝 {updated_count} markdown frontmatter files updated in repo.")
         else:
-            print(f"🛡️  Git repo markdown files untouched (local overrides in opencode.jsonc active).\n")
+            print("🛡️  Git repo markdown files untouched (in-memory plugin profile active).\n")
 
 
 def display_current_roster(config: dict):
@@ -286,7 +363,7 @@ def interactive_wizard():
     print("  [2] Set ONE single model for the entire squad (e.g. anthropic/claude-3-7-sonnet)")
     print("  [3] Customize a specific Umamusume's model")
     print("  [4] Inspect detected OpenCode models")
-    print("  [5] Sync active preset to local ~/.config/opencode/opencode.jsonc")
+    print("  [5] Sync active preset to ~/.uma/models.yaml")
     print("  [0] Exit without changes")
 
     choice = input("\nSelect [0-5]: ").strip()
@@ -379,7 +456,10 @@ def interactive_wizard():
 
 def main():
     parser = argparse.ArgumentParser(description="UMA OS Model Configuration & Wizard")
-    parser.add_argument("--apply", action="store_true", help="Apply current uma-config.yaml to ~/.config/opencode/opencode.jsonc")
+    parser.add_argument("--apply", action="store_true", help="Apply current uma-config.yaml to ~/.uma/models.yaml")
+    parser.add_argument("--prune-opencode-agents", action="store_true", help="Remove static agents.*.model entries from opencode.jsonc")
+    parser.add_argument("--profile", type=str, help="Switch active profile in ~/.uma/models.yaml")
+    parser.add_argument("--list-profiles", action="store_true", help="List profiles in ~/.uma/models.yaml")
     parser.add_argument("--update-markdown", action="store_true", help="Also modify model: fields in agents/*.md in the Git repo")
     parser.add_argument("--preset", type=str, help="Switch active preset and apply")
     parser.add_argument("--single-model", type=str, help="Set all agents to a single model string")
@@ -388,12 +468,48 @@ def main():
 
     args = parser.parse_args()
 
+    if args.prune_opencode_agents:
+        sys.exit(prune_opencode_agents())
+
     # If no flags passed, launch interactive wizard
     if len(sys.argv) == 1:
         interactive_wizard()
         return
 
     config = load_config()
+
+    if args.list_profiles:
+        models_path = get_models_yaml_path()
+        if not models_path.exists():
+            apply_configuration(config, quiet=True)
+        text = models_path.read_text(encoding="utf-8")
+        data = yaml.safe_load(text) or {}
+        active = data.get("active", "none")
+        profiles = list(data.get("profiles", {}).keys())
+        print(f"📋 Umamusume Model Profiles ({models_path}):")
+        for p in profiles:
+            mark = " (active)" if p == active else ""
+            print(f"  • {p}{mark}")
+        print(f"Active profile: {active}")
+        return
+
+    if args.profile:
+        models_path = get_models_yaml_path()
+        if not models_path.exists():
+            apply_configuration(config, quiet=True)
+        text = models_path.read_text(encoding="utf-8")
+        data = yaml.safe_load(text) or {}
+        profiles = data.get("profiles", {})
+        if args.profile not in profiles:
+            print(f"❌ Unknown profile '{args.profile}'. Available profiles: {', '.join(profiles.keys())}")
+            sys.exit(1)
+        data["active"] = args.profile
+        models_path.write_text(
+            yaml.dump(data, sort_keys=False, default_flow_style=False, allow_unicode=True),
+            encoding="utf-8",
+        )
+        print(f"✓ Switched active profile in {models_path} to '{args.profile}'")
+        return
 
     if args.list_models:
         list_opencode_models()
