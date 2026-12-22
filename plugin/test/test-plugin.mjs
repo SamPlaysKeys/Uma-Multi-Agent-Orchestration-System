@@ -1190,7 +1190,7 @@ test("H5, M3, M5: strict adjacent stopword relaxation, new stopwords, and new ex
   assert.equal(reviewSentence2.system.length, 1);
   assert.match(reviewSentence2.system[0].text, /character="Rice Shower"/);
 
-  // Bare 'Rice and Bourbon' (two stopwords, no explicit verb) must NOT trigger
+  // Bare 'Rice and Bourbon' (two capitalised stopwords adjacent via connector) triggers both cameos (accepted trade-off)
   const barePair = {
     agent: "tracen-lounge",
     sessionID: "ses_h5_bare_pair",
@@ -1204,7 +1204,10 @@ test("H5, M3, M5: strict adjacent stopword relaxation, new stopwords, and new ex
     ],
   };
   handler(barePair);
-  assert.equal(barePair.system.length, 0);
+  assert.equal(barePair.system.length, 2);
+  const barePairText = barePair.system.map((s) => s.text).join("\n");
+  assert.ok(barePairText.includes('character="Rice Shower"'));
+  assert.ok(barePairText.includes('character="Mihono Bourbon"'));
 
   // M3 prose suppression for new multi-word and single-word aliases
   const m3Prose = {
@@ -1234,6 +1237,8 @@ test("H5, M3, M5: strict adjacent stopword relaxation, new stopwords, and new ex
     ["Teio, McQueen and Vodka", ["Tokai Teio", "Mejiro McQueen", "Vodka"]],
     ["Daiwa Scarlet and Vodka", ["Daiwa Scarlet", "Vodka"]],
     ["Dasuka and Vodka", ["Daiwa Scarlet", "Vodka"]],
+    ["Scarlet and Vodka", ["Daiwa Scarlet", "Vodka"]],
+    ["Scarlet, Vodka and Sky", ["Daiwa Scarlet", "Vodka", "Seiun Sky"]],
     ["Ask Scarlet and Vodka", ["Daiwa Scarlet", "Vodka"]],
     ["Mejiro McQueen and Golshi", ["Mejiro McQueen"]],
   ]) {
@@ -1841,6 +1846,10 @@ test("F2 & F7: stopword capitalization, trailing hyphen guard, suzuka stopword, 
     "have cafe latte",
     "let mac handle",
     "the suzuka circuit is fast",
+    "Fine control",
+    "Sky is clear",
+    "scarlet and vodka",
+    "Fine and dandy style prose",
   ];
   for (const phrase of negativePhrases) {
     const ev = {
@@ -1853,10 +1862,30 @@ test("F2 & F7: stopword capitalization, trailing hyphen guard, suzuka stopword, 
     assert.equal(ev.system.length, 0, `Expected NO cameo for '${phrase}'`);
   }
 
+  // 'Ask Rice about the vodka recipe' triggers Rice Shower via explicit verb, but vodka remains gated
+  const vodkaRecipeEv = {
+    agent: "tracen-lounge",
+    sessionID: "ses_vodka_recipe",
+    system: [],
+    messages: [
+      {
+        id: "m1",
+        role: "user",
+        content: [{ type: "text", text: "Ask Rice about the vodka recipe" }],
+      },
+    ],
+  };
+  handler(vodkaRecipeEv);
+  assert.equal(vodkaRecipeEv.system.length, 1);
+  assert.ok(vodkaRecipeEv.system[0].text.includes('character="Rice Shower"'));
+  assert.ok(!vodkaRecipeEv.system[0].text.includes("Vodka"));
+
   // Lowercase '@' stays case-insensitive, capitalized verbs work, 'Daiwa and Vodka' & 'Silence Suzuka' work
   for (const [phrase, expectedChars] of [
     ["@scarlet check this", ["Daiwa Scarlet"]],
     ["@fine-grained check", []],
+    ["Scarlet and Vodka", ["Daiwa Scarlet", "Vodka"]],
+    ["Scarlet, Vodka and Sky", ["Daiwa Scarlet", "Vodka", "Seiun Sky"]],
     ["Ask Scarlet and Vodka", ["Daiwa Scarlet", "Vodka"]],
     ["bring in Rice Shower", ["Rice Shower"]],
     ["Ask Brian to review the PR", ["Narita Brian"]],

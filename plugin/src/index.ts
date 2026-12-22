@@ -353,6 +353,7 @@ interface HardCandidate {
   matcher: RegExp;
   globalMatcher: RegExp;
   relaxedMatcher: RegExp | null;
+  globalRelaxedMatcher: RegExp | null;
   endMatcher: RegExp;
   character: CameoCharacter | null;
   canonical: string;
@@ -709,6 +710,7 @@ export function createContextHandler(options: ContextHookOptions = {}) {
       matcher,
       globalMatcher: new RegExp(matcher.source, "giu"),
       relaxedMatcher: isStopword ? wordMatcher : null,
+      globalRelaxedMatcher: isStopword ? new RegExp(wordMatcher.source, "giu") : null,
       endMatcher,
       character,
       canonical,
@@ -779,8 +781,25 @@ export function createContextHandler(options: ContextHookOptions = {}) {
 
   const stopwordsByFirstChar = new Map<string, HardCandidate[]>();
   const stopwordsByLastChar = new Map<string, HardCandidate[]>();
+  const stopwordCameoCandidates: HardCandidate[] = [];
+  const cameoCandidatesByFirstChar = new Map<string, HardCandidate[]>();
+
   for (const candidate of hardCandidates) {
+    if (candidate.character !== null) {
+      let list = cameoCandidatesByFirstChar.get(candidate.firstChar);
+      if (!list) {
+        list = [];
+        cameoCandidatesByFirstChar.set(candidate.firstChar, list);
+      }
+      list.push(candidate);
+    }
+
     if (!candidate.isStopword) continue;
+
+    if (candidate.character !== null) {
+      stopwordCameoCandidates.push(candidate);
+    }
+
     let firstList = stopwordsByFirstChar.get(candidate.firstChar);
     if (!firstList) {
       firstList = [];
@@ -976,9 +995,69 @@ export function createContextHandler(options: ContextHookOptions = {}) {
         }
       }
 
+      // F1 + H5 + Bare-name pair relaxation:
+      // A stopword alias also matches when it is capitalised AND is directly adjacent
+      // (comma, 'and', '&', '/') to ANOTHER capitalised alias that resolves to a
+      // different cameo character (stopword or not) — i.e. a chain of two or more
+      // capitalised cameo names joined by connectors triggers all of them.
+      // Accepted trade-off: bare capitalised pairs like 'Rice and Bourbon' will now trigger.
+      const connectorForwardRe = /^\s*(?:,\s*(?:(?:and|&)\s+)?|(?:and|&)\s+|\/\s*)@?/iu;
+      for (const candidate of stopwordCameoCandidates) {
+        if (!lowerMatchText.includes(candidate.lowerTerm)) {
+          continue;
+        }
+        if (!candidate.globalRelaxedMatcher) continue;
+        candidate.globalRelaxedMatcher.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = candidate.globalRelaxedMatcher.exec(matchText)) !== null) {
+          const matchStart = match.index;
+          const matchEnd = matchStart + match[0].length;
+          const captured = match[1] ?? match[0];
+          if (!UPPERCASE_FIRST_RE.test(captured)) {
+            if (match[0].length === 0) break;
+            continue;
+          }
+          const rest = matchText.slice(matchEnd, matchEnd + 32);
+          const conn = connectorForwardRe.exec(rest);
+          if (!conn) {
+            if (match[0].length === 0) break;
+            continue;
+          }
+          const itemOffset = matchEnd + conn[0].length;
+          const afterConn = matchText.slice(itemOffset, itemOffset + 80);
+          if (!afterConn) {
+            if (match[0].length === 0) break;
+            continue;
+          }
+          const bucket = cameoCandidatesByFirstChar.get(afterConn[0].toLowerCase());
+          if (!bucket) {
+            if (match[0].length === 0) break;
+            continue;
+          }
+          for (const nextCand of bucket) {
+            const nextMatcher = nextCand.relaxedMatcher ?? nextCand.matcher;
+            const m = nextMatcher.exec(afterConn);
+            if (!m || m.index !== 0) continue;
+            const nextCaptured = m[1] ?? m[0];
+            if (!UPPERCASE_FIRST_RE.test(nextCaptured)) continue;
+            const char1 = candidate.character!;
+            const char2 = nextCand.character!;
+            if (char1.name.toLowerCase() === char2.name.toLowerCase()) continue;
+            const termStart =
+              match[1] !== undefined
+                ? matchStart + Math.max(0, match[0].indexOf(match[1]))
+                : matchStart;
+            recordMatch(candidate, captured.length, termStart);
+            recordMatch(nextCand, nextCaptured.length, itemOffset);
+            forwardSeeds.push(itemOffset + m[0].length);
+            backwardSeeds.push(matchStart);
+          }
+          if (match[0].length === 0) break;
+        }
+      }
+
       // F1 + H5: O(N) strict adjacent stopword relaxation via bounded windows & char-bucket lookup
       if (forwardSeeds.length > 0) {
-        const connectorForwardRe = /^\s*(?:,\s*(?:(?:and|&)\s+)?|(?:and|&)\s+|\/\s*)@?/iu;
         const visitedForward = new Set<number>();
         const queue = [...forwardSeeds];
         while (queue.length > 0) {
