@@ -218,7 +218,7 @@ cd Uma-Multi-Agent-Orchestration-System
 
 Whenever `./install.sh` runs, it also builds `plugin/` (`npm install && npm run build`) and registers the plugin path automatically in `~/.config/opencode/opencode.jsonc` (or `opencode.json`) and `cli.json` (if present). Without `--configure`, it applies your current `uma-config.yaml` preset via `scripts/configure.py --apply` so your `~/.uma/models.yaml` configuration is immediately ready!
 
-> 🔄 **Upgrading from an earlier release?** Read the [Updating Guide (`UPDATING.md`)](./UPDATING.md) for step-by-step instructions on migrating legacy `opencode.jsonc` model settings to `~/.uma/models.yaml`, running the one-time prune command, and reviewing behavioral changes.
+> 🔄 **Upgrading from an earlier release?** Read the [Updating Guide (`UPDATING.md`)](./UPDATING.md) for step-by-step instructions on migrating legacy `opencode.jsonc` model settings to `~/.uma/models.yaml`, running the one-time prune command, and reviewing behavioral changes. For the complete release history and version notes, see [CHANGELOG.md](./CHANGELOG.md).
 
 <a id="commands"></a>
 ### 🎮 Commands
