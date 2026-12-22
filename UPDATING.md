@@ -6,9 +6,11 @@
 
 ## 📌 Who This Guide Is For
 
-This guide is for anyone updating from:
+This guide is for anyone updating to **`v1.1.0`** from:
 - Release **`v1.0.0`** (commit `1d11342`) or earlier.
 - Intermediate commits prior to the decoupled **`~/.uma/models.yaml`** configuration and guest subagent architecture.
+
+*(Note: This guide assumes the `v1.1.0` release tag exists after PRs are merged into `main`.)*
 
 ### How to Check Your Current Version
 Run the following commands in your repository directory:
@@ -17,7 +19,7 @@ Run the following commands in your repository directory:
 git log -1 --oneline
 
 # Check if you already use the new decoupled models file
-test -f ~/.uma/models.yaml && echo "Using models.yaml (v1.1+)" || echo "Legacy configuration (v1.0.0 or earlier)"
+test -f ~/.uma/models.yaml && echo "Using models.yaml (v1.1.0 or later)" || echo "Legacy configuration (v1.0.0 or earlier)"
 ```
 
 If `~/.uma/models.yaml` does **not** exist on your machine, you are upgrading from the legacy configuration where agent models were written directly into `~/.config/opencode/opencode.jsonc`.
@@ -46,10 +48,12 @@ cp ~/.config/opencode/opencode.jsonc ~/.config/opencode/opencode.jsonc.bak 2>/de
 ### 1. Pull Latest Changes
 ```bash
 cd /path/to/Uma-Multi-Agent-Orchestration-System
-git fetch origin
-git checkout feat/uma-models-file  # or main / latest release tag
-git pull
+git checkout main && git pull
+# Or check out the release tag directly once tagged:
+# git fetch --tags && git checkout v1.1.0
 ```
+
+> **Testing before merge?** If you are testing before PRs are merged into `main`, check out the active PR branches: PR #9 (`feat/guest-agents-cameo-overhaul`) and PR #10 (`feat/uma-models-file`).
 
 ### 2. Install Python & Node Dependencies
 The CLI scripts and configuration wizards require **PyYAML**. The plugin requires the npm **`yaml`** package (handled by `./install.sh`):
@@ -69,7 +73,7 @@ Run `./install.sh` (defaults to symlink mode):
 **What this does automatically:**
 - Symlinks agents, skills, and slash commands into `~/.config/opencode/`.
 - Runs `npm install` and `npm run build` inside `plugin/` to compile the native TypeScript plugin (including its new `yaml` dependency).
-- Seeds `~/.uma/settings.json` and migrates `~/.config/opencode/uma-roster.json` to `~/.uma/roster.json` if missing.
+- Seeds `~/.uma/settings.json`; if `~/.uma/roster.json` is missing, copies `~/.config/opencode/uma-roster.json` over (or seeds baseline defaults).
 - Registers the plugin path in `~/.config/opencode/opencode.jsonc` and `cli.json`.
 
 ### 4. Restart OpenCode or Reload
@@ -85,7 +89,7 @@ in an active OpenCode session.
 
 ### Old Architecture vs. New Architecture
 
-| Aspect | Legacy (`v1.0.0`) | Modern (`v1.1.0+`) |
+| Aspect | Legacy (`v1.0.0`) | `v1.1.0` or later |
 | :--- | :--- | :--- |
 | **Storage Location** | `agents.<name>.model` entries in `~/.config/opencode/opencode.jsonc` | `~/.uma/models.yaml` (clean, human-readable YAML with comments) |
 | **Application Layer** | Static disk writes to OpenCode's main configuration file | Dynamically applied in-memory by the `opencode-uma-os` plugin via `ctx.agent.transform` |
@@ -129,7 +133,7 @@ Verify your profiles are working:
 
 ## 📋 Behavioral & Feature Changes Checklist
 
-Review the table below to understand what changed between `v1.0.0` and current:
+Review the table below to understand what changed between `v1.0.0` and `v1.1.0` (or later):
 
 | Change | What You'll Notice | Action Needed |
 | :--- | :--- | :--- |
@@ -146,7 +150,7 @@ Review the table below to understand what changed between `v1.0.0` and current:
 | **Golshi Default Model & Evidence** | Gold Ship upgraded to `google-vertex/gemini-3.8-flash`. She must cite concrete files, line numbers, or symbol occurrences rather than guessing. | None. File scouting is faster and backed by verified references. |
 | **Universal She/Her Pronouns** | All Umamusume (core squad, guests, rivals) must strictly be referred to with **she/her** pronouns, never *he/him* or singular *they/them*. | Follow she/her pronouns in dialogue and reviews. |
 | **Guest Permission Denial** | Visiting guest subagents are explicitly denied `set_uma_model`, `set_uma_profile`, `swap_uma_role`, and `set_uma_events`. | None. Enforced by plugin permission rules. |
-| **Roster File Location** | `/uma-swap` state lives in `~/.uma/roster.json` (fallback: `~/.config/opencode/uma-roster.json`). `./install.sh` seeds or migrates it. | Optional: Run `mv ~/.config/opencode/uma-roster.json ~/.uma/roster.json` if desired. |
+| **Roster File Location** | The roster is read from `~/.uma/roster.json`, falling back to `~/.config/opencode/uma-roster.json` (`swap-agent-role.py`). If `~/.uma/roster.json` is missing, `./install.sh` copies the legacy file over. | If you want one location, you can copy the legacy file to `~/.uma/roster.json` yourself; nothing else is required. |
 | **Expanded Data Corpus** | 129 registered Umas, 337 indexed aliases in `data/uma_nicknames.json`, and 25 full cameo dossiers in `data/uma_cameos.json`. | Check `Uma_nicknames.md` for the updated reference. |
 
 ---

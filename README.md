@@ -45,7 +45,7 @@ flowchart TD
     Trainer -->|1-on-1 Pairing| Solo["🎯 Solo Specialist<br/>mode: all · 0% ambient cameos"]
 
     subgraph Squad["Core Squad Specialists"]
-        direction LR
+        direction TD
         Biwa["👓 Biwa Hayahide<br/>Triage · fast_triage"]
         Golshi["🚢 Gold Ship<br/>Read-Only Scout · scout"]
         SpeChan["🍠 Special Week<br/>Implementer · workhorse"]
@@ -85,14 +85,14 @@ flowchart TD
 
 ### ⚖️ Symboli vs. Tracen Lounge: Which Do I Use?
 
-| Dimension | 👑 `symboli` ("Pull Out the Big Guns") | ☕ `tracen-lounge` (Hybrid Clubroom) |
-| :--- | :--- | :--- |
-| **Best For** | Large, parallel, many-subagent engineering missions, cross-verification & multi-reviewer audits | Brainstorming, trade-off debates, exploratory questions & selective targeted handoffs |
-| **Tools & Permissions** | `edit: deny`; `read`/`glob`/`grep`/`webfetch`/`websearch`/`skill: allow`; `shell` (`*`: `ask` fallback) restricted to exact read-only `git status`/`diff`/`log`/`show`, `ls`/`pwd`/`which`, `lms`, 5 `opencode api get` endpoints & 2 `model-roster` scripts (uses `read`/`grep`/`glob` to search); `subagent` for 5 core + `guest-*`/`guestw-*` | `edit: deny`; `shell: deny`; `read`/`glob`/`grep`/`websearch`/`webfetch`/`subagent: allow` |
-| **Who Does the Work** | `<~3` lookups inline; broader work fanned out in parallel to core squad & `guest-*`/`guestw-*` | **Open Room**: conversational banter & read-only checks. **Task Handoff**: strictly assigned Umas via real `subagent` runs |
-| **Voicing Squad & Guests** | **Never** voices squadmates or guests; every girl runs as a real `subagent` | Voices the 6 core Umas & cameos in clubroom dialogue; still uses real `subagent`s for assigned task work |
-| **2+ Workstream Reporting** | Dispatches a real `super-creek` subagent to produce the `Report` table + 3-line `Gaps/conflicts`, then adds Rudolf's synthesis | Voices **Creek** directly to present the `Report` table, followed by **Rudolf**'s executive summary |
-| **Ambient Cameo Rate** | `8%` plugin context hook probability | `25%` plugin context hook probability *(~15–20% drop-in pacing in prompt)* |
+| Dimension                   | 👑 `symboli` ("Pull Out the Big Guns")                                                                                                                                                                                                                                                                                                           | ☕ `tracen-lounge` (Hybrid Clubroom)                                                                                        |
+| :-------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| **Best For**                | Large, parallel, many-subagent engineering missions, cross-verification & multi-reviewer audits                                                                                                                                                                                                                                                  | Brainstorming, trade-off debates, exploratory questions & selective targeted handoffs                                      |
+| **Tools & Permissions**     | `edit: deny`; `read`/`glob`/`grep`/`webfetch`/`websearch`/`skill: allow`; `shell` (`*`: `ask` fallback) restricted to exact read-only `git status`/`diff`/`log`/`show`, `ls`/`pwd`/`which`, `lms`, 5 `opencode api get` endpoints & 2 `model-roster` scripts (uses `read`/`grep`/`glob` to search); `subagent` for 5 core + `guest-*`/`guestw-*` | `edit: deny`; `shell: deny`; `read`/`glob`/`grep`/`websearch`/`webfetch`/`subagent: allow`                                 |
+| **Who Does the Work**       | `<~3` lookups inline; broader work fanned out in parallel to core squad & `guest-*`/`guestw-*`                                                                                                                                                                                                                                                   | **Open Room**: conversational banter & read-only checks. **Task Handoff**: strictly assigned Umas via real `subagent` runs |
+| **Voicing Squad & Guests**  | **Never** voices squadmates or guests; every girl runs as a real `subagent`                                                                                                                                                                                                                                                                      | Voices the 6 core Umas & cameos in clubroom dialogue; still uses real `subagent`s for assigned task work                   |
+| **2+ Workstream Reporting** | Dispatches a real `super-creek` subagent to produce the `Report` table + 3-line `Gaps/conflicts`, then adds Rudolf's synthesis                                                                                                                                                                                                                   | Voices **Creek** directly to present the `Report` table, followed by **Rudolf**'s executive summary                        |
+| **Ambient Cameo Rate**      | `8%` plugin context hook probability                                                                                                                                                                                                                                                                                                             | `25%` plugin context hook probability *(~15–20% drop-in pacing in prompt)*                                                 |
 
 ### 🤝 Who Works With Whom (Canonical Relationships)
 
