@@ -1,5 +1,6 @@
-import { Plugin } from "@opencode/plugin";
+import { Agent, Plugin } from "@opencode/plugin";
 import { execFile } from "node:child_process";
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -8,20 +9,25 @@ import {
   CAMPUS_EVENT_DESCRIPTIONS,
   CameoCharacter,
   CameoData,
+  CameoRelationship,
+  CoreSquadRelationshipsData,
   SoftAlias,
   UmaSettings,
   formatEventTimeString,
   getActiveTimeOfDayEvent,
+  loadCoreSquadRelationships,
   loadJsonSafe,
   loadUmaCameos,
   loadUmaSettings,
+  normalizeCameoRelationships,
   parseCampusActivities,
   pickWeighted,
   pickWeightedActivity,
   resolveDataDir,
+  sanitizeInlineText,
 } from "./data.js";
 
-export type { CameoCharacter, CameoData, SoftAlias };
+export type { CameoCharacter, CameoData, CameoRelationship, CoreSquadRelationshipsData, SoftAlias };
 
 const execFileAsync = promisify(execFile);
 
@@ -87,6 +93,13 @@ export interface NicknameData {
     in_game_nicknames?: string[];
     community_nicknames?: string[];
   }>;
+  uma_roster?: Array<{
+    name: string;
+    mononym?: string;
+    in_game_nicknames?: string[];
+    community_nicknames?: string[];
+    aliases?: string[];
+  }>;
 }
 
 export interface ContextHookEvent {
@@ -103,6 +116,7 @@ export interface ContextHookEvent {
 export interface ContextHookOptions {
   cameosData?: CameoData | null;
   nicknamesData?: NicknameData | null;
+  coreSquadData?: CoreSquadRelationshipsData | null;
   activitiesData?: unknown;
   settings?: UmaSettings | (() => UmaSettings);
   now?: () => Date;
@@ -110,55 +124,97 @@ export interface ContextHookOptions {
 }
 
 /**
- * Single-word terms from `uma_cameos.json` and `uma_nicknames.json` that are
- * ordinary English/common words and would false-trigger on everyday prose unless
- * explicitly invoked (`@Name` or prefixed by "bring in", "ask", or "call").
+ * Terms from `uma_cameos.json` and `uma_nicknames.json` that are ordinary English/common
+ * words or ambiguous phrases and would false-trigger on everyday prose unless explicitly
+ * invoked (`@Name` or prefixed by `bring in`, `ask`, `call`, `summon`, `invite`, `have`, `let`)
+ * or adjacent via a conjunction/comma list to a hard match.
  */
 export const ALIAS_STOPWORDS = new Set([
   "ace",
   "acute",
   "bamboo",
   "believe",
+  "best actress",
+  "bouquet",
   "bourbon",
   "brian",
   "bright",
   "cafe",
+  "chrono",
   "city",
+  "class rep",
+  "creek",
   "crown",
+  "curren",
   "cyborg",
+  "daring heart",
   "dia",
+  "diamond",
+  "donna",
+  "dura",
   "earth",
   "el",
   "empress",
+  "festa",
+  "festival girl",
+  "final boss",
   "fine",
   "flash",
   "flower",
+  "fuji",
+  "gim",
+  "gimlet",
+  "gold city",
   "gorilla",
   "grass",
   "groove",
   "heart",
+  "helios",
+  "her highness",
   "jordan",
+  "kaleidoscope",
   "king",
   "kita",
+  "kraft",
+  "laurel",
+  "lilac",
   "love",
+  "luna",
   "mac",
+  "mama",
+  "mambo",
+  "maru",
   "marvelous",
   "maya",
   "messiah",
+  "mommy",
+  "monarch",
   "nature",
+  "no reason",
+  "palmer",
   "pandora",
   "pearl",
+  "prez",
   "reason",
   "rice",
   "ruby",
   "ryan",
+  "scarlet",
   "sei",
   "silly",
+  "sirius",
+  "sky",
+  "stay gold",
   "still",
+  "suzuka",
   "sweep",
   "tact",
+  "tama",
   "tap",
   "ticket",
+  "top gun",
+  "transcend",
+  "trickster",
   "turbo",
   "uni",
   "universe",
@@ -173,6 +229,24 @@ function escapeRegExp(value: string): string {
 }
 
 const DEFAULT_GUEST_EMOJI = "🎀";
+const PRONOUNS_RULE =
+  "All Umamusume, including you, teammates and rivals, are women/girls; always use she/her pronouns for every Uma (never he/him/they) when referring to any Uma.";
+const REFERENCE_ONLY_AGENTS = new Set([
+  "symboli",
+  "biwa",
+  "golshi",
+  "spe-chan",
+  "super-creek",
+  "tachyon",
+]);
+const AGENT_ID_TO_CANONICAL: Record<string, string> = {
+  symboli: "Symboli Rudolf",
+  biwa: "Biwa Hayahide",
+  golshi: "Gold Ship",
+  "spe-chan": "Special Week",
+  "super-creek": "Super Creek",
+  tachyon: "Agnes Tachyon",
+};
 
 function escapeXml(value: string): string {
   return value
@@ -192,33 +266,50 @@ function resolveCameoEmoji(raw: unknown): string {
   return trimmed;
 }
 
-function buildWordMatcher(term: string): RegExp | null {
+function buildWordMatcher(term: string, rejectTrailingHyphen = false): RegExp | null {
   const trimmed = term.trim();
   if (!trimmed) return null;
-  return new RegExp(`(?<![\\p{L}\\p{N}_])(${escapeRegExp(trimmed)})(?![\\p{L}\\p{N}_])`, "iu");
+  const trailingClass = rejectTrailingHyphen ? "[\\p{L}\\p{N}_-]" : "[\\p{L}\\p{N}_]";
+  return new RegExp(`(?<![\\p{L}\\p{N}_])(${escapeRegExp(trimmed)})(?!${trailingClass})`, "iu");
 }
 
-function buildExplicitInvocationMatcher(term: string): RegExp | null {
+function buildExplicitInvocationMatcher(term: string, rejectTrailingHyphen = false): RegExp | null {
   const trimmed = term.trim();
   if (!trimmed) return null;
   const escaped = escapeRegExp(trimmed);
+  const trailingClass = rejectTrailingHyphen ? "[\\p{L}\\p{N}_-]" : "[\\p{L}\\p{N}_]";
   return new RegExp(
-    `(?:(?<![\\p{L}\\p{N}_.])@|(?<![\\p{L}\\p{N}_])(?:bring\\s+in|ask|call)\\s+)(${escaped})(?![\\p{L}\\p{N}_])`,
+    `(?:(?<![\\p{L}\\p{N}_.])@|(?<![\\p{L}\\p{N}_])(?:bring\\s+in|ask|call|summon|invite|have|let)\\s+)(${escaped})(?!${trailingClass})`,
     "iu",
   );
 }
 
+const UPPERCASE_FIRST_RE = /^\p{Lu}/u;
+
+function isStopwordMatchAccepted(fullMatch: string, capturedTerm: string, fromAt = false): boolean {
+  if (fromAt || fullMatch.startsWith("@")) {
+    return true;
+  }
+  return UPPERCASE_FIRST_RE.test(capturedTerm);
+}
+
 const MAX_MATCH_CHARS = 20_000;
+const MATCH_HEAD_CHARS = 10_000;
+const MATCH_TAIL_CHARS = 10_000;
 
 /**
  * Strips non-prose regions (fenced code blocks, inline code spans, URLs, emails,
- * CLI package-runner invocations, and file paths/filenames) from user text for
- * matching purposes only. Bounds input length and collapses long non-whitespace
- * tokens up front to guarantee linear-time matching without ReDoS backtracking.
+ * CLI package-runner invocations, and explicit paths/filenames with extensions)
+ * from user text for matching purposes only. Bounds long pastes via head+tail
+ * windowing, collapses long non-whitespace tokens up front, and collapses
+ * whitespace runs to prevent ReDoS/quadratic backtracking.
  */
 export function stripNonProseForMatching(text: string): string {
-  return text
-    .slice(0, MAX_MATCH_CHARS)
+  const bounded =
+    text.length > MAX_MATCH_CHARS
+      ? `${text.slice(0, MATCH_HEAD_CHARS)} ${text.slice(-MATCH_TAIL_CHARS)}`
+      : text;
+  return bounded
     .replace(/\S{200,}/g, " ")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/~~~[\s\S]*?~~~/g, " ")
@@ -228,12 +319,16 @@ export function stripNonProseForMatching(text: string): string {
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, " ")
     .replace(/\b(?:npx|bunx|pnpx)\s+(?:-[\w-]+\s+)*[@\w./:-]+/gi, " ")
     .replace(/\b(?:npm|pnpm|yarn|bun)\s+(?:run|exec|dlx)\s+(?:-[\w-]+\s+)*[@\w./:-]+/gi, " ")
-    .replace(/(?<![\p{L}\p{N}_])(?:~|\.\.?)?\/[\w.@+-]+(?:\/[\w.@+-]*)*(?![\p{L}\p{N}_])/gu, " ")
-    .replace(/(?<![\p{L}\p{N}_])[\w.-]+(?:\/[\w.@+-]+)+(?![\p{L}\p{N}_])/gu, " ")
+    .replace(/(?<![\p{L}\p{N}_])(?:~\/|\.\.?\/|\/)[\w.@+-]+(?:\/[\w.@+-]*)*(?![\p{L}\p{N}_])/gu, " ")
+    .replace(
+      /(?<![\p{L}\p{N}_])(?:[\w.-]+\/)+[\w.-]+\.(?:json|ya?ml|toml|lock|env|ini|cfg|conf|ts|tsx|js|jsx|mjs|cjs|mts|cts|py|rb|go|rs|java|kt|swift|c|cpp|cc|h|hpp|cs|php|sh|zsh|bash|fish|ps1|md|mdx|txt|csv|tsv|sql|html|htm|css|scss|sass|less|xml|svg|png|jpe?g|gif|webp|ico|pdf|zip|tar|gz|tgz|log|out|map|wasm|sqlite|db|vue|svelte|bak|tmp|exe|bin|dmg|deb|rpm)(?![\p{L}\p{N}_])/giu,
+      " ",
+    )
     .replace(
       /(?<![\p{L}\p{N}_])[\w.-]+\.(?:json|ya?ml|toml|lock|env|ini|cfg|conf|ts|tsx|js|jsx|mjs|cjs|mts|cts|py|rb|go|rs|java|kt|swift|c|cpp|cc|h|hpp|cs|php|sh|zsh|bash|fish|ps1|md|mdx|txt|csv|tsv|sql|html|htm|css|scss|sass|less|xml|svg|png|jpe?g|gif|webp|ico|pdf|zip|tar|gz|tgz|log|out|map|wasm|sqlite|db|vue|svelte|bak|tmp|exe|bin|dmg|deb|rpm)(?![\p{L}\p{N}_])/giu,
       " ",
-    );
+    )
+    .replace(/\s{2,}/g, " ");
 }
 
 function setBounded<K, V>(map: Map<K, V>, key: K, value: V, maxSize = 200): void {
@@ -251,7 +346,69 @@ function setBounded<K, V>(map: Map<K, V>, key: K, value: V, maxSize = 200): void
 interface HardCandidate {
   spanLength: number;
   priority: number;
+  isStopword: boolean;
+  lowerTerm: string;
+  firstChar: string;
+  lastChar: string;
   matcher: RegExp;
+  globalMatcher: RegExp;
+  relaxedMatcher: RegExp | null;
+  endMatcher: RegExp;
+  character: CameoCharacter | null;
+  canonical: string;
+}
+
+function buildEndWordMatcher(term: string): RegExp | null {
+  const trimmed = term.trim();
+  if (!trimmed) return null;
+  return new RegExp(`(?<![\\p{L}\\p{N}_])(${escapeRegExp(trimmed)})$`, "iu");
+}
+
+function findBackwardConnectorOffset(text: string, pos: number): number | null {
+  let end = pos;
+  while (end > 0 && /\s/.test(text[end - 1])) {
+    end--;
+  }
+  if (end === 0) return null;
+
+  let connStart: number | null = null;
+  const lastCh = text[end - 1];
+  if (lastCh === "/" || lastCh === ",") {
+    connStart = end - 1;
+  } else if (lastCh === "&") {
+    connStart = end - 1;
+    while (connStart > 0 && (text[connStart - 1] === " " || text[connStart - 1] === "\t")) {
+      connStart--;
+    }
+    if (connStart > 0 && text[connStart - 1] === ",") {
+      connStart--;
+    }
+  } else if (
+    end >= 3 &&
+    end < pos &&
+    text.slice(end - 3, end).toLowerCase() === "and" &&
+    (end - 3 === 0 || /[\s,]/.test(text[end - 4]))
+  ) {
+    connStart = end - 3;
+    while (connStart > 0 && (text[connStart - 1] === " " || text[connStart - 1] === "\t")) {
+      connStart--;
+    }
+    if (connStart > 0 && text[connStart - 1] === ",") {
+      connStart--;
+    }
+  }
+
+  if (connStart === null) return null;
+  while (connStart > 0 && (text[connStart - 1] === " " || text[connStart - 1] === "\t")) {
+    connStart--;
+  }
+  return connStart;
+}
+
+interface MatchedHardEntry {
+  firstIndex: number;
+  spanLength: number;
+  priority: number;
   character: CameoCharacter | null;
   canonical: string;
 }
@@ -262,10 +419,215 @@ interface SoftAliasCandidate {
   matcher: RegExp;
 }
 
+const MAX_HARD_CAMEOS = 4;
+const MAX_HARD_GUEST_REQUESTS = 4;
+const MAX_LAZY_GUEST_AGENTS = 25;
+const VALID_GUEST_SLUG_RE = /^[a-z0-9-]{1,48}$/;
+
+function pickRandomUpTo<T>(items: readonly T[], count: number, rng: () => number): T[] {
+  if (items.length <= count) return [...items];
+  const pool = [...items];
+  for (let i = 0; i < count; i++) {
+    const remaining = pool.length - i;
+    const swapIdx = i + Math.min(remaining - 1, Math.floor(rng() * remaining));
+    [pool[i], pool[swapIdx]] = [pool[swapIdx], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+function hashShort(text: string): string {
+  return crypto.createHash("sha1").update(text).digest("hex").slice(0, 12);
+}
+
+export function toGuestSlug(name: string): string {
+  return name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function titlecaseSlug(slug: string): string {
+  return slug
+    .split("-")
+    .filter((part) => part.length > 0)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+export function parseGuestAgentId(
+  agentId: string,
+): { prefix: "guest-" | "guestw-"; isWritable: boolean; rawSlug: string } | null {
+  const trimmed = agentId.trim();
+  if (trimmed.startsWith("guestw-")) {
+    const rawSlug = trimmed.slice("guestw-".length).trim().toLowerCase();
+    return VALID_GUEST_SLUG_RE.test(rawSlug)
+      ? { prefix: "guestw-", isWritable: true, rawSlug }
+      : null;
+  }
+  if (trimmed.startsWith("guest-")) {
+    const rawSlug = trimmed.slice("guest-".length).trim().toLowerCase();
+    return VALID_GUEST_SLUG_RE.test(rawSlug)
+      ? { prefix: "guest-", isWritable: false, rawSlug }
+      : null;
+  }
+  return null;
+}
+
+function getSafeRelationships(character: CameoCharacter): CameoRelationship[] {
+  return normalizeCameoRelationships(character.relationships) ?? [];
+}
+
+function buildSquadRelationshipsMap(
+  coreSquadData: CoreSquadRelationshipsData | null | undefined,
+): Map<string, { displayName: string; relationships: CameoRelationship[] }> {
+  const map = new Map<string, { displayName: string; relationships: CameoRelationship[] }>();
+  if (!coreSquadData || !Array.isArray(coreSquadData.core_squad_relationships)) {
+    return map;
+  }
+  for (const entry of coreSquadData.core_squad_relationships) {
+    if (!entry || typeof entry.name !== "string" || !entry.name.trim()) continue;
+    const displayName = entry.name.trim();
+    const relationships = normalizeCameoRelationships(entry.relationships) ?? [];
+    map.set(displayName.toLowerCase(), { displayName, relationships });
+  }
+  return map;
+}
+
+type SquadRelMap = ReturnType<typeof buildSquadRelationshipsMap>;
+
+function getSquadRelationshipsForTarget(
+  targetName: string,
+  squadRelMap: SquadRelMap,
+): CameoRelationship[] {
+  const targetLower = targetName.trim().toLowerCase();
+  if (!targetLower) return [];
+  const results: CameoRelationship[] = [];
+  const seen = new Set<string>();
+
+  // Direct entry if target itself is in core_squad_relationships
+  const direct = squadRelMap.get(targetLower);
+  if (direct) {
+    for (const rel of direct.relationships) {
+      const key = rel.with.trim().toLowerCase();
+      if (!key || key === targetLower || seen.has(key)) continue;
+      seen.add(key);
+      results.push(rel);
+    }
+  }
+
+  // Reverse lookup: squad members that list targetName
+  for (const [squadLower, squadEntry] of squadRelMap.entries()) {
+    if (squadLower === targetLower || seen.has(squadLower)) continue;
+    for (const rel of squadEntry.relationships) {
+      if (rel.with.trim().toLowerCase() === targetLower) {
+        seen.add(squadLower);
+        results.push({
+          with: squadEntry.displayName,
+          kind: rel.kind,
+          dynamic: rel.dynamic,
+        });
+        break;
+      }
+    }
+  }
+
+  return results;
+}
+
+function getAllRelationshipsForCharacter(
+  character: CameoCharacter,
+  allCharacters: readonly CameoCharacter[],
+  squadRelMap?: SquadRelMap,
+): CameoRelationship[] {
+  const result: CameoRelationship[] = [];
+  const seenPartners = new Set<string>();
+  const charLower = character.name.trim().toLowerCase();
+
+  for (const rel of getSafeRelationships(character)) {
+    const key = rel.with.trim().toLowerCase();
+    if (!key || key === charLower || seenPartners.has(key)) continue;
+    seenPartners.add(key);
+    result.push(rel);
+  }
+
+  for (const other of allCharacters) {
+    if (typeof other.name !== "string") continue;
+    const otherName = other.name.trim();
+    const otherLower = otherName.toLowerCase();
+    if (!otherName || otherLower === charLower || seenPartners.has(otherLower)) continue;
+    for (const rel of getSafeRelationships(other)) {
+      if (rel.with.trim().toLowerCase() === charLower) {
+        seenPartners.add(otherLower);
+        result.push({
+          with: otherName,
+          kind: rel.kind,
+          dynamic: rel.dynamic,
+        });
+        break;
+      }
+    }
+  }
+
+  if (squadRelMap) {
+    for (const rel of getSquadRelationshipsForTarget(character.name, squadRelMap)) {
+      const key = rel.with.trim().toLowerCase();
+      if (!key || key === charLower || seenPartners.has(key)) continue;
+      seenPartners.add(key);
+      result.push(rel);
+    }
+  }
+
+  return result;
+}
+
+function findPairRelationship(
+  character: CameoCharacter,
+  partnerName: string,
+  cameoByName: Map<string, CameoCharacter>,
+  squadRelMap?: SquadRelMap,
+): { partnerDisplayName: string; kind: string; dynamic: string } | null {
+  const partnerLower = partnerName.trim().toLowerCase();
+  const charLower = character.name.trim().toLowerCase();
+  if (!partnerLower || partnerLower === charLower) return null;
+
+  const partnerChar = cameoByName.get(partnerLower);
+  const squadEntry = squadRelMap?.get(partnerLower);
+  const partnerDisplayName =
+    partnerChar?.name.trim() || squadEntry?.displayName || partnerName.trim();
+
+  for (const rel of getSafeRelationships(character)) {
+    if (rel.with.trim().toLowerCase() === partnerLower) {
+      return { partnerDisplayName, kind: rel.kind, dynamic: rel.dynamic };
+    }
+  }
+
+  if (partnerChar) {
+    for (const rel of getSafeRelationships(partnerChar)) {
+      if (rel.with.trim().toLowerCase() === charLower) {
+        return { partnerDisplayName, kind: rel.kind, dynamic: rel.dynamic };
+      }
+    }
+  }
+
+  if (squadEntry) {
+    for (const rel of squadEntry.relationships) {
+      if (rel.with.trim().toLowerCase() === charLower) {
+        return { partnerDisplayName, kind: rel.kind, dynamic: rel.dynamic };
+      }
+    }
+  }
+
+  return null;
+}
+
 export function createContextHandler(options: ContextHookOptions = {}) {
   const dataDir =
     options.cameosData === undefined ||
     options.nicknamesData === undefined ||
+    options.coreSquadData === undefined ||
     options.activitiesData === undefined
       ? resolveDataDir(import.meta.url)
       : null;
@@ -282,6 +644,12 @@ export function createContextHandler(options: ContextHookOptions = {}) {
       : dataDir
         ? loadJsonSafe<NicknameData>(path.join(dataDir, "uma_nicknames.json"))
         : null;
+  const coreSquadData =
+    options.coreSquadData !== undefined
+      ? options.coreSquadData
+      : dataDir
+        ? loadCoreSquadRelationships(path.join(dataDir, "core_squad_relationships.json"))
+        : null;
   const activitiesData =
     options.activitiesData !== undefined
       ? options.activitiesData
@@ -293,9 +661,13 @@ export function createContextHandler(options: ContextHookOptions = {}) {
 
   const cameoCharacters = Array.isArray(cameosData?.characters) ? cameosData.characters : [];
   const eligibleCameoCharacters = cameoCharacters.filter((c) => (c.weight ?? 1) > 0);
-  const aliasMap = nicknamesData?.alias_to_canonical || {};
+  const aliasMap: Record<string, string> = {
+    "super-creek": "Super Creek",
+    ...(nicknamesData?.alias_to_canonical || {}),
+  };
+  const squadRelMap = buildSquadRelationshipsMap(coreSquadData);
 
-  const lastCameoBySession = new Map<string, string>();
+  const lastCameoBySession = new Map<string, Set<string>>();
   const ambientCameoByTurn = new Map<string, CameoCharacter | null>();
   const softRollByTurn = new Map<string, CameoCharacter | null>();
   const eventActivityByTurn = new Map<string, string>();
@@ -310,31 +682,41 @@ export function createContextHandler(options: ContextHookOptions = {}) {
   const hardCandidates: HardCandidate[] = [];
   const softAliasCandidates: SoftAliasCandidate[] = [];
   const softAliasTerms = new Set<string>();
+  const explicitPrefixRe = /(?:@|\b(?:bring\s+in|ask|call|summon|invite|have|let)\b)/i;
+
+  const pushHardCandidate = (
+    trimmed: string,
+    priority: number,
+    character: CameoCharacter | null,
+    canonical: string,
+  ) => {
+    const lower = trimmed.toLowerCase();
+    const isStopword = ALIAS_STOPWORDS.has(lower);
+    const wordMatcher = buildWordMatcher(trimmed, isStopword);
+    const endMatcher = buildEndWordMatcher(trimmed);
+    if (!wordMatcher || !endMatcher) return;
+    const matcher = isStopword
+      ? buildExplicitInvocationMatcher(trimmed, true)
+      : wordMatcher;
+    if (!matcher) return;
+    hardCandidates.push({
+      spanLength: trimmed.length,
+      priority,
+      isStopword,
+      lowerTerm: lower,
+      firstChar: lower[0],
+      lastChar: lower[lower.length - 1],
+      matcher,
+      globalMatcher: new RegExp(matcher.source, "giu"),
+      relaxedMatcher: isStopword ? wordMatcher : null,
+      endMatcher,
+      character,
+      canonical,
+    });
+  };
 
   for (const character of cameoCharacters) {
-    const aliases = Array.isArray(character.aliases)
-      ? character.aliases.filter((a): a is string => typeof a === "string")
-      : [];
-    const hardTerms = [character.name, character.mononym, ...aliases].filter(
-      (t): t is string => typeof t === "string" && t.trim().length > 0,
-    );
-
-    for (const term of hardTerms) {
-      const trimmed = term.trim();
-      const isStopword = ALIAS_STOPWORDS.has(trimmed.toLowerCase());
-      const matcher = isStopword
-        ? buildExplicitInvocationMatcher(trimmed)
-        : buildWordMatcher(trimmed);
-      if (!matcher) continue;
-      hardCandidates.push({
-        spanLength: trimmed.length,
-        priority: 2,
-        matcher,
-        character,
-        canonical: character.name,
-      });
-    }
-
+    const characterSoftTerms = new Set<string>();
     if (Array.isArray(character.soft_aliases)) {
       for (const entry of character.soft_aliases) {
         if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
@@ -352,13 +734,32 @@ export function createContextHandler(options: ContextHookOptions = {}) {
             : 0;
         const matcher = buildWordMatcher(term);
         if (!matcher) continue;
-        softAliasTerms.add(term.toLowerCase());
+        const lowerTerm = term.toLowerCase();
+        characterSoftTerms.add(lowerTerm);
+        softAliasTerms.add(lowerTerm);
         softAliasCandidates.push({
           character,
           chance,
           matcher,
         });
       }
+    }
+
+    const aliases = Array.isArray(character.aliases)
+      ? character.aliases.filter((a): a is string => typeof a === "string")
+      : [];
+    const hardTerms = [character.name, character.mononym, ...aliases].filter(
+      (t): t is string => typeof t === "string" && t.trim().length > 0,
+    );
+
+    const canonicalLower = character.name.trim().toLowerCase();
+    for (const term of hardTerms) {
+      const trimmed = term.trim();
+      const lower = trimmed.toLowerCase();
+      if (lower !== canonicalLower && characterSoftTerms.has(lower)) {
+        continue;
+      }
+      pushHardCandidate(trimmed, 2, character, character.name);
     }
   }
 
@@ -372,21 +773,34 @@ export function createContextHandler(options: ContextHookOptions = {}) {
     if (softAliasTerms.has(lower)) {
       continue;
     }
-    const isStopword = ALIAS_STOPWORDS.has(lower);
-    const matcher = isStopword ? buildExplicitInvocationMatcher(trimmed) : buildWordMatcher(trimmed);
-    if (!matcher) continue;
     const resolvedCameo = cameoByName.get(canonical.trim().toLowerCase()) ?? null;
-    hardCandidates.push({
-      spanLength: trimmed.length,
-      priority: 1,
-      matcher,
-      character: resolvedCameo,
-      canonical,
-    });
+    pushHardCandidate(trimmed, 1, resolvedCameo, canonical);
+  }
+
+  const stopwordsByFirstChar = new Map<string, HardCandidate[]>();
+  const stopwordsByLastChar = new Map<string, HardCandidate[]>();
+  for (const candidate of hardCandidates) {
+    if (!candidate.isStopword) continue;
+    let firstList = stopwordsByFirstChar.get(candidate.firstChar);
+    if (!firstList) {
+      firstList = [];
+      stopwordsByFirstChar.set(candidate.firstChar, firstList);
+    }
+    firstList.push(candidate);
+
+    let lastList = stopwordsByLastChar.get(candidate.lastChar);
+    if (!lastList) {
+      lastList = [];
+      stopwordsByLastChar.set(candidate.lastChar, lastList);
+    }
+    lastList.push(candidate);
   }
 
   return (event: ContextHookEvent) => {
     const agentId = typeof event.agent === "string" ? event.agent : "";
+    if (agentId.startsWith("guest-") || agentId.startsWith("guestw-")) {
+      return;
+    }
 
     // List of core solo Umamusume agents
     const soloUmaAgents = new Set(["spe-chan", "tachyon", "super-creek", "biwa", "golshi"]);
@@ -403,7 +817,18 @@ export function createContextHandler(options: ContextHookOptions = {}) {
     }
 
     const messages = Array.isArray(event.messages) ? event.messages : [];
-    const latestUserMsg = [...messages].reverse().find((m) => m.role === "user");
+    let latestUserIdx = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.role === "user") {
+        latestUserIdx = i;
+        break;
+      }
+    }
+    const latestUserMsg = latestUserIdx >= 0 ? messages[latestUserIdx] : undefined;
+    const userMsgCount =
+      latestUserIdx >= 0
+        ? messages.slice(0, latestUserIdx + 1).filter((m) => m?.role === "user").length
+        : 0;
     const userText =
       latestUserMsg && Array.isArray(latestUserMsg.content)
         ? latestUserMsg.content
@@ -425,7 +850,12 @@ export function createContextHandler(options: ContextHookOptions = {}) {
     const rawUserMsgId = latestUserMsg?.id;
     const userMsgId =
       typeof rawUserMsgId === "string" && rawUserMsgId.length > 0 ? rawUserMsgId : null;
-    const turnKey = sessionKey && userMsgId ? `${sessionKey}:${userMsgId}` : null;
+    const turnKey =
+      sessionKey && latestUserMsg
+        ? userMsgId
+          ? `${sessionKey}:${userMsgId}`
+          : `${sessionKey}:u${userMsgCount}:${hashShort(userText)}`
+        : null;
     const isUserTurn = messages.at(-1)?.role === "user";
 
     const currentSettings =
@@ -460,38 +890,181 @@ export function createContextHandler(options: ContextHookOptions = {}) {
       return;
     }
 
-    let dropInCharacter: CameoCharacter | null = null;
-    let matchedAlias = "";
+    let selectedCameos: CameoCharacter[] = [];
+    let omittedCameoNames: string[] = [];
+    let matchedGuestAliases: string[] = [];
     let isSoftCameo = false;
     let softAliasMatched = false;
+    const selfCanonicalLower = AGENT_ID_TO_CANONICAL[agentId]?.toLowerCase() ?? "";
 
     if (matchText.trim()) {
-      // Tier 1: Longest hard match across cameoProfiles and alias_to_canonical
-      let bestHard: HardCandidate | null = null;
-      let bestSpanLength = -1;
-      let bestPriority = -1;
+      // Tier 1: Collect all distinct hard matches across cameoProfiles and alias_to_canonical
+      const matchedByKey = new Map<string, MatchedHardEntry>();
+
+      const recordMatch = (
+        candidate: HardCandidate,
+        matchedSpan: number,
+        matchIndex: number,
+      ) => {
+        const canonicalName = candidate.character
+          ? candidate.character.name.trim()
+          : candidate.canonical.trim();
+        const key = canonicalName.toLowerCase();
+        if (!key) return;
+        const existing = matchedByKey.get(key);
+        if (!existing) {
+          matchedByKey.set(key, {
+            firstIndex: matchIndex,
+            spanLength: matchedSpan,
+            priority: candidate.priority,
+            character: candidate.character,
+            canonical: canonicalName,
+          });
+          return;
+        }
+        const firstIndex = Math.min(existing.firstIndex, matchIndex);
+        if (
+          matchedSpan > existing.spanLength ||
+          (matchedSpan === existing.spanLength && candidate.priority > existing.priority) ||
+          (matchedSpan === existing.spanLength &&
+            candidate.priority === existing.priority &&
+            candidate.character !== null &&
+            existing.character === null)
+        ) {
+          matchedByKey.set(key, {
+            firstIndex,
+            spanLength: matchedSpan,
+            priority: candidate.priority,
+            character: candidate.character,
+            canonical: canonicalName,
+          });
+        } else if (firstIndex < existing.firstIndex) {
+          existing.firstIndex = firstIndex;
+        }
+      };
+
+      const forwardSeeds: number[] = [];
+      const backwardSeeds: number[] = [];
+      const hasExplicitPrefix = explicitPrefixRe.test(matchText);
+      const lowerMatchText = matchText.toLowerCase();
 
       for (const candidate of hardCandidates) {
-        const match = candidate.matcher.exec(matchText);
-        if (!match) continue;
-        const matchedSpan = (match[1] ?? match[0]).length;
-        if (
-          matchedSpan > bestSpanLength ||
-          (matchedSpan === bestSpanLength && candidate.priority > bestPriority)
-        ) {
-          bestHard = candidate;
-          bestSpanLength = matchedSpan;
-          bestPriority = candidate.priority;
+        if (candidate.isStopword && !hasExplicitPrefix) {
+          continue;
+        }
+        if (!lowerMatchText.includes(candidate.lowerTerm)) {
+          continue;
+        }
+        candidate.globalMatcher.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = candidate.globalMatcher.exec(matchText)) !== null) {
+          const matchStart = match.index;
+          const matchEnd = matchStart + match[0].length;
+          const captured = match[1] ?? match[0];
+          if (candidate.isStopword && !isStopwordMatchAccepted(match[0], captured)) {
+            if (match[0].length === 0) break;
+            continue;
+          }
+          const termStart =
+            match[1] !== undefined
+              ? matchStart + Math.max(0, match[0].indexOf(match[1]))
+              : matchStart;
+          recordMatch(candidate, captured.length, termStart);
+          forwardSeeds.push(matchEnd);
+          backwardSeeds.push(matchStart);
+          if (match[0].length === 0) break;
         }
       }
 
-      if (bestHard) {
-        if (bestHard.character) {
-          dropInCharacter = bestHard.character;
-          matchedAlias = bestHard.character.name;
-        } else {
-          matchedAlias = bestHard.canonical;
+      // F1 + H5: O(N) strict adjacent stopword relaxation via bounded windows & char-bucket lookup
+      if (forwardSeeds.length > 0) {
+        const connectorForwardRe = /^\s*(?:,\s*(?:(?:and|&)\s+)?|(?:and|&)\s+|\/\s*)@?/iu;
+        const visitedForward = new Set<number>();
+        const queue = [...forwardSeeds];
+        while (queue.length > 0) {
+          const pos = queue.shift()!;
+          if (visitedForward.has(pos)) continue;
+          visitedForward.add(pos);
+          const rest = matchText.slice(pos, pos + 32);
+          const conn = connectorForwardRe.exec(rest);
+          if (!conn) continue;
+          const itemOffset = pos + conn[0].length;
+          const afterConn = matchText.slice(itemOffset, itemOffset + 80);
+          if (!afterConn) continue;
+          const fromAt = conn[0].endsWith("@");
+          const bucket = stopwordsByFirstChar.get(afterConn[0].toLowerCase());
+          if (!bucket) continue;
+          for (const candidate of bucket) {
+            if (!candidate.relaxedMatcher) continue;
+            const m = candidate.relaxedMatcher.exec(afterConn);
+            if (!m || m.index !== 0) continue;
+            const captured = m[1] ?? m[0];
+            if (!isStopwordMatchAccepted(m[0], captured, fromAt)) {
+              continue;
+            }
+            recordMatch(candidate, captured.length, itemOffset);
+            queue.push(itemOffset + m[0].length);
+          }
         }
+      }
+
+      if (backwardSeeds.length > 0) {
+        const visitedBackward = new Set<number>();
+        const queue = [...backwardSeeds];
+        while (queue.length > 0) {
+          const pos = queue.shift()!;
+          if (visitedBackward.has(pos)) continue;
+          visitedBackward.add(pos);
+          const headEnd = findBackwardConnectorOffset(matchText, pos);
+          if (headEnd === null || headEnd <= 0) continue;
+          const windowStart = Math.max(0, headEnd - 80);
+          const headWindow = matchText.slice(windowStart, headEnd);
+          if (!headWindow) continue;
+          const bucket = stopwordsByLastChar.get(headWindow[headWindow.length - 1].toLowerCase());
+          if (!bucket) continue;
+          for (const candidate of bucket) {
+            const m = candidate.endMatcher.exec(headWindow);
+            if (!m) continue;
+            const mStart = windowStart + m.index;
+            if (matchText[headEnd] === "-") {
+              continue;
+            }
+            const fromAt = mStart > 0 && matchText[mStart - 1] === "@";
+            const captured = m[1] ?? m[0];
+            if (!isStopwordMatchAccepted(m[0], captured, fromAt)) {
+              continue;
+            }
+            recordMatch(candidate, captured.length, mStart);
+            queue.push(fromAt ? mStart - 1 : mStart);
+          }
+        }
+      }
+
+      if (matchedByKey.size > 0) {
+        // M6: Sort by first appearance in the message
+        const entries = Array.from(matchedByKey.values()).sort((a, b) => {
+          if (a.firstIndex !== b.firstIndex) return a.firstIndex - b.firstIndex;
+          if (b.spanLength !== a.spanLength) return b.spanLength - a.spanLength;
+          if (b.priority !== a.priority) return b.priority - a.priority;
+          return a.canonical.localeCompare(b.canonical);
+        });
+
+        const cameoEntries = entries.filter(
+          (entry): entry is MatchedHardEntry & { character: CameoCharacter } =>
+            entry.character !== null,
+        );
+        selectedCameos = cameoEntries.slice(0, MAX_HARD_CAMEOS).map((entry) => entry.character);
+        omittedCameoNames = cameoEntries.slice(MAX_HARD_CAMEOS).map((entry) => entry.canonical);
+
+        // M2: Suppress <guest-request> for the active agent's own canonical name
+        matchedGuestAliases = entries
+          .filter(
+            (entry) =>
+              entry.character === null &&
+              (!selfCanonicalLower || entry.canonical.toLowerCase() !== selfCanonicalLower),
+          )
+          .slice(0, MAX_HARD_GUEST_REQUESTS)
+          .map((entry) => entry.canonical);
       } else {
         // Tier 2: Soft aliases (only if no hard alias, name, or mononym matched)
         let bestSoft: SoftAliasCandidate | null = null;
@@ -509,58 +1082,85 @@ export function createContextHandler(options: ContextHookOptions = {}) {
 
         if (bestSoft) {
           softAliasMatched = true;
+          let softCharacter: CameoCharacter | null = null;
           if (turnKey && softRollByTurn.has(turnKey)) {
-            const cachedSoft = softRollByTurn.get(turnKey) ?? null;
-            if (cachedSoft) {
-              dropInCharacter = cachedSoft;
-              isSoftCameo = true;
-            }
+            softCharacter = softRollByTurn.get(turnKey) ?? null;
           } else {
             if (bestSoft.chance > 0 && rng() < bestSoft.chance) {
-              dropInCharacter = bestSoft.character;
-              isSoftCameo = true;
+              softCharacter = bestSoft.character;
             }
             if (turnKey) {
-              setBounded(softRollByTurn, turnKey, dropInCharacter);
+              setBounded(softRollByTurn, turnKey, softCharacter);
             }
+          }
+          if (softCharacter) {
+            selectedCameos = [softCharacter];
+            isSoftCameo = true;
           }
         }
       }
     }
 
-    // Tier 3: Ambient random drop-in (suppressed on soft-alias match/miss and guest-request)
-    if (!dropInCharacter && !matchedAlias && !softAliasMatched) {
+    // Tier 3: Ambient random drop-in (only when no hard match, no guest-request, and no soft-alias match/miss)
+    if (selectedCameos.length === 0 && matchedGuestAliases.length === 0 && !softAliasMatched) {
+      let ambientCharacter: CameoCharacter | null = null;
       if (isUserTurn) {
         if (baseChance > 0 && rng() < baseChance && eligibleCameoCharacters.length > 0) {
-          const lastCameoName = sessionKey ? lastCameoBySession.get(sessionKey) : undefined;
+          const lastCameoNames = sessionKey ? lastCameoBySession.get(sessionKey) : undefined;
           const candidates =
-            lastCameoName && eligibleCameoCharacters.length > 1
-              ? eligibleCameoCharacters.filter((c) => c.name !== lastCameoName)
+            lastCameoNames && lastCameoNames.size > 0 && eligibleCameoCharacters.length > 1
+              ? eligibleCameoCharacters.filter((c) => !lastCameoNames.has(c.name))
               : eligibleCameoCharacters;
           const pool = candidates.length > 0 ? candidates : eligibleCameoCharacters;
 
-          dropInCharacter = pickWeighted(pool, (c) => c.weight, rng);
+          ambientCharacter = pickWeighted(pool, (c) => c.weight, rng);
         }
         if (turnKey) {
-          setBounded(ambientCameoByTurn, turnKey, dropInCharacter);
+          setBounded(ambientCameoByTurn, turnKey, ambientCharacter);
         }
       } else if (turnKey && ambientCameoByTurn.has(turnKey)) {
-        dropInCharacter = ambientCameoByTurn.get(turnKey) ?? null;
+        ambientCharacter = ambientCameoByTurn.get(turnKey) ?? null;
+      }
+      if (ambientCharacter) {
+        selectedCameos = [ambientCharacter];
       }
     }
 
-    if (dropInCharacter && sessionKey) {
-      setBounded(lastCameoBySession, sessionKey, dropInCharacter.name);
+    if (selectedCameos.length > 0 && sessionKey) {
+      setBounded(
+        lastCameoBySession,
+        sessionKey,
+        new Set(selectedCameos.map((character) => character.name)),
+      );
     }
 
-    // If a drop-in character was selected, inject a subtle <campus-cameo> instruction into system context
-    if (dropInCharacter) {
+    const matchedPartnerNames = new Map<string, string>();
+    for (const character of selectedCameos) {
+      const trimmed = character.name.trim();
+      if (trimmed) {
+        matchedPartnerNames.set(trimmed.toLowerCase(), trimmed);
+      }
+    }
+    for (const alias of matchedGuestAliases) {
+      const trimmed = alias.trim();
+      if (trimmed) {
+        matchedPartnerNames.set(trimmed.toLowerCase(), trimmed);
+      }
+    }
+    const isMultiCharacterScene = matchedPartnerNames.size >= 2;
+    const isReferenceOnlyAgent = REFERENCE_ONLY_AGENTS.has(agentId);
+
+    // Inject one <campus-cameo> part per selected cameo character
+    for (let i = 0; i < selectedCameos.length; i++) {
+      const dropInCharacter = selectedCameos[i];
+      const isLastCameo = i === selectedCameos.length - 1;
       const safeName = escapeXml(dropInCharacter.name);
       const safeMononym = escapeXml(dropInCharacter.mononym);
       const safeEmoji = escapeXml(resolveCameoEmoji(dropInCharacter.emoji));
       const safeVoice = escapeXml(dropInCharacter.voice);
       const safeMannerisms = escapeXml(dropInCharacter.mannerisms);
       const safeQuote = escapeXml(dropInCharacter.sample_quote);
+      const safeSlug = escapeXml(toGuestSlug(dropInCharacter.name));
 
       const cameoLines = [
         `<campus-cameo character="${safeName}" mononym="${safeMononym}">`,
@@ -568,13 +1168,64 @@ export function createContextHandler(options: ContextHookOptions = {}) {
         `Umamusume "${safeName}" (${safeMononym}) has just dropped by or passed nearby.`,
         `Voice & Mannerisms: ${safeVoice} ${safeMannerisms}`,
         `Example line: "${safeQuote}"`,
-        `Guideline: They may briefly chime in, deliver a snack, yell past the doorway, or make a brief characteristic comment before moving along. Do not let them hijack the primary task or derail Trainer's mission. Attribution: use a leading bold speaker tag '**${safeEmoji} ${safeMononym}:**'.`,
       ];
 
-      if (isSoftCameo) {
+      if (isMultiCharacterScene) {
+        const pairLines: string[] = [];
+        for (const [partnerLower, partnerName] of matchedPartnerNames.entries()) {
+          if (partnerLower === dropInCharacter.name.trim().toLowerCase()) continue;
+          const pairRel = findPairRelationship(
+            dropInCharacter,
+            partnerName,
+            cameoByName,
+            squadRelMap,
+          );
+          if (pairRel) {
+            pairLines.push(
+              `Relationships: ${safeName} ↔ ${escapeXml(pairRel.partnerDisplayName)} (${escapeXml(pairRel.kind)}): ${escapeXml(pairRel.dynamic)}`,
+            );
+          }
+        }
+        if (pairLines.length > 0) {
+          cameoLines.push(...pairLines);
+          cameoLines.push(
+            `Relationship Guideline: Let them interact in that way when they appear together (keep banter brief and never derail Trainer's primary task).`,
+          );
+        }
+      } else {
+        const allSingleRels = getAllRelationshipsForCharacter(
+          dropInCharacter,
+          cameoCharacters,
+          squadRelMap,
+        );
+        const singleRels = pickRandomUpTo(allSingleRels, 2, rng);
+        for (const rel of singleRels) {
+          cameoLines.push(
+            `Relationships: ${safeName} ↔ ${escapeXml(rel.with)} (${escapeXml(rel.kind)}): ${escapeXml(rel.dynamic)}`,
+          );
+        }
+      }
+
+      if (isReferenceOnlyAgent) {
+        cameoLines.push(
+          `Reference Only: Do NOT voice ${safeName} or speak in her persona; if she is needed for work, dispatch \`guest-${safeSlug}\` (or \`guestw-${safeSlug}\` for edits) via the \`subagent\` tool.`,
+        );
+      } else {
+        cameoLines.push(
+          `Guideline: She may briefly chime in, deliver a snack, yell past the doorway, or make a brief characteristic comment before moving along. Do not let her hijack the primary task or derail Trainer's mission. Attribution: use a leading bold speaker tag '**${safeEmoji} ${safeMononym}:**'.`,
+        );
+      }
+
+      cameoLines.push(PRONOUNS_RULE);
+
+      if (isSoftCameo && !isReferenceOnlyAgent) {
         cameoLines.push(
           `Mistaken Appearance: She appeared by mistake thinking someone called her! Have her look confused about why she's here, make a brief comment, and then leave immediately. She must NOT hijack the task.`,
         );
+      }
+
+      if (isLastCameo && omittedCameoNames.length > 0) {
+        cameoLines.push(`Also mentioned: ${omittedCameoNames.map(escapeXml).join(", ")}`);
       }
 
       cameoLines.push(`</campus-cameo>`);
@@ -582,14 +1233,23 @@ export function createContextHandler(options: ContextHookOptions = {}) {
       if (Array.isArray(event.system)) {
         event.system.push({ type: "text", text: cameoLines.join("\n") });
       }
-    } else if (matchedAlias) {
+    }
+
+    for (const matchedAlias of matchedGuestAliases) {
       const safeAlias = escapeXml(matchedAlias);
-      // Known Uma was mentioned by Trainer that isn't in top cameos; inject a lookup reminder
-      const guestInstruction = [
-        `<guest-request alias="${safeAlias}">`,
-        `Trainer referenced Umamusume "${safeAlias}". If addressing her in dialogue, adopt her canonical Tracen personality and quirks (using websearch to verify details if unfamiliar).`,
-        `</guest-request>`,
-      ].join("\n");
+      const safeGuestSlug = escapeXml(toGuestSlug(matchedAlias));
+      // F3: Reference-only agents must not be instructed to voice guests in <guest-request>
+      const guestInstruction = isReferenceOnlyAgent
+        ? [
+            `<guest-request alias="${safeAlias}" mode="reference-only">`,
+            `Reference Only: Trainer referenced Umamusume "${safeAlias}". Do NOT voice ${safeAlias} or speak in her persona; if she is needed for work, dispatch \`guest-${safeGuestSlug}\` (or \`guestw-${safeGuestSlug}\` for edits) via the \`subagent\` tool. ${PRONOUNS_RULE}`,
+            `</guest-request>`,
+          ].join("\n")
+        : [
+            `<guest-request alias="${safeAlias}">`,
+            `Trainer referenced Umamusume "${safeAlias}". If addressing her in dialogue, adopt her canonical Tracen personality and quirks (using websearch to verify details if unfamiliar). ${PRONOUNS_RULE}`,
+            `</guest-request>`,
+          ].join("\n");
 
       if (Array.isArray(event.system)) {
         event.system.push({ type: "text", text: guestInstruction });
@@ -598,12 +1258,756 @@ export function createContextHandler(options: ContextHookOptions = {}) {
   };
 }
 
+type PermissionRuleMutable = {
+  action: string;
+  resource: string;
+  effect: "allow" | "deny" | "ask";
+};
+
+export function buildGuestPermissions(isWritable: boolean): PermissionRuleMutable[] {
+  if (isWritable) {
+    return [
+      { action: "*", resource: "*", effect: "allow" },
+      { action: "edit", resource: "*", effect: "allow" },
+      { action: "shell", resource: "*", effect: "allow" },
+      { action: "read", resource: "*", effect: "allow" },
+      { action: "glob", resource: "*", effect: "allow" },
+      { action: "grep", resource: "*", effect: "allow" },
+      { action: "webfetch", resource: "*", effect: "allow" },
+      { action: "websearch", resource: "*", effect: "allow" },
+      { action: "subagent", resource: "*", effect: "deny" },
+      { action: "set_uma_model", resource: "*", effect: "deny" },
+      { action: "swap_uma_role", resource: "*", effect: "deny" },
+      { action: "set_uma_events", resource: "*", effect: "deny" },
+      { action: "read", resource: "*.env", effect: "ask" },
+      { action: "read", resource: "*.env.*", effect: "ask" },
+      { action: "read", resource: "*.env.example", effect: "allow" },
+    ];
+  }
+
+  // F4: Default-deny for read-only guests (never inherit blanket allow for MCP/skill/plugin tools),
+  // using explicit deny rather than ask so background subagents never hang.
+  // Dead-code `*>*` / `*<(*` shell rules are omitted because exact `git status`/`git diff`/`git log`
+  // allows have no wildcards and therefore already reject redirections (`shell * deny` wins).
+  // F6 limit: OpenCode glob-to-regex uses `/s` dotAll, so `git status\n> x` fails exact `^git status$`
+  // equality and is also inspected by OpenCode's shell subcommand scanner.
+  return [
+    { action: "*", resource: "*", effect: "deny" },
+    { action: "edit", resource: "*", effect: "deny" },
+    { action: "subagent", resource: "*", effect: "deny" },
+    { action: "set_uma_model", resource: "*", effect: "deny" },
+    { action: "swap_uma_role", resource: "*", effect: "deny" },
+    { action: "set_uma_events", resource: "*", effect: "deny" },
+    { action: "read", resource: "*", effect: "allow" },
+    { action: "glob", resource: "*", effect: "allow" },
+    { action: "grep", resource: "*", effect: "allow" },
+    { action: "webfetch", resource: "*", effect: "allow" },
+    { action: "websearch", resource: "*", effect: "allow" },
+    { action: "external_directory", resource: "*", effect: "allow" },
+    { action: "shell", resource: "*", effect: "deny" },
+    { action: "shell", resource: "git status", effect: "allow" },
+    { action: "shell", resource: "git diff", effect: "allow" },
+    { action: "shell", resource: "git log", effect: "allow" },
+    { action: "read", resource: "*.env", effect: "ask" },
+    { action: "read", resource: "*.env.*", effect: "ask" },
+    { action: "read", resource: "*.env.example", effect: "allow" },
+  ];
+}
+
+export function buildDossierGuestSystemPrompt(
+  character: CameoCharacter,
+  isWritable: boolean,
+  allCharacters: readonly CameoCharacter[],
+  squadRelMap?: SquadRelMap,
+): string {
+  const safeName = sanitizeInlineText(character.name) || "Unknown Guest";
+  const safeMononym = sanitizeInlineText(character.mononym) || safeName;
+  const safeVoice = sanitizeInlineText(character.voice);
+  const safeMannerisms = sanitizeInlineText(character.mannerisms);
+  const safeQuote = sanitizeInlineText(character.sample_quote);
+  const emoji = resolveCameoEmoji(character.emoji);
+  const roleLabel = isWritable ? "hands-on implementer" : "read-only reviewer";
+  const lines: string[] = [
+    `You are **${safeName}** (${safeMononym}), acting as a ${roleLabel} for **Trainer**.`,
+    `Begin replies with the leading bold speaker tag \`**${emoji} ${safeMononym}:**\`.`,
+    PRONOUNS_RULE,
+    ``,
+    `## Voice & Persona`,
+    `- Voice & First-Person / Trainer-Address Habits: ${safeVoice}`,
+    `- Mannerisms: ${safeMannerisms}`,
+    `- Sample Quote: "${safeQuote}"`,
+  ];
+
+  const rels = getAllRelationshipsForCharacter(character, allCharacters, squadRelMap);
+  lines.push(``, `## Relationships`);
+  if (rels.length > 0) {
+    for (const rel of rels) {
+      lines.push(
+        `- ${safeName} ↔ ${sanitizeInlineText(rel.with)} (${sanitizeInlineText(rel.kind)}): ${sanitizeInlineText(rel.dynamic)}`,
+      );
+    }
+  }
+  lines.push(
+    `- When a teammate or rival is named in the task, reflect that relationship naturally in your framing without compromising technical accuracy.`,
+  );
+
+  lines.push(
+    ``,
+    `## Operating Discipline`,
+    `- Keep findings rigorous, specific, and backed by observed file paths, line numbers, symbols, or command outputs.`,
+    `- Stay in character as ${safeName}—keep personality flavor crisp and never break character into other squad voices.`,
+    isWritable
+      ? `- You have edit and shell permissions; stay tightly scoped to Trainer's requested task and verify your changes.`
+      : `- You are a read-only reviewer: never attempt to modify files or run mutating commands.`,
+  );
+
+  return lines.join("\n");
+}
+
+function deriveGenericMononym(
+  displayName: string,
+  nicknamesData?: NicknameData | null,
+): string {
+  const targetLower = displayName.trim().toLowerCase();
+  const cleanNickname = (raw: unknown): string => {
+    if (typeof raw !== "string") return "";
+    return raw.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  };
+
+  if (Array.isArray(nicknamesData?.uma_roster)) {
+    const entry = nicknamesData.uma_roster.find(
+      (r) => typeof r?.name === "string" && r.name.trim().toLowerCase() === targetLower,
+    );
+    if (entry) {
+      const explicitMononym = cleanNickname(entry.mononym);
+      if (explicitMononym) return explicitMononym;
+      for (const list of [entry.in_game_nicknames, entry.aliases, entry.community_nicknames]) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          const candidate = cleanNickname(item);
+          if (candidate) return candidate;
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(nicknamesData?.roster)) {
+    const entry = nicknamesData.roster.find(
+      (r) =>
+        typeof r?.canonical_name === "string" &&
+        r.canonical_name.trim().toLowerCase() === targetLower,
+    );
+    if (entry) {
+      const explicitMononym = cleanNickname(entry.mononym);
+      if (explicitMononym) return explicitMononym;
+      for (const list of [entry.in_game_nicknames, entry.community_nicknames]) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          const candidate = cleanNickname(item);
+          if (candidate) return candidate;
+        }
+      }
+    }
+  }
+
+  if (nicknamesData?.alias_to_canonical) {
+    const singleAliases: string[] = [];
+    for (const [alias, canonical] of Object.entries(nicknamesData.alias_to_canonical)) {
+      if (typeof canonical !== "string" || canonical.trim().toLowerCase() !== targetLower) continue;
+      if (alias.includes("(") || alias.includes(" ")) continue;
+      const cleaned = cleanNickname(alias);
+      if (cleaned && cleaned.toLowerCase() !== targetLower) {
+        singleAliases.push(titlecaseSlug(toGuestSlug(cleaned)) || cleaned);
+      }
+    }
+    if (singleAliases.length > 0) {
+      singleAliases.sort((a, b) => a.length - b.length || a.localeCompare(b));
+      return singleAliases[0];
+    }
+  }
+
+  return displayName.trim();
+}
+
+export function buildGenericGuestSystemPrompt(
+  displayName: string,
+  isWritable: boolean,
+  squadRelMap?: SquadRelMap,
+  nicknamesData?: NicknameData | null,
+): string {
+  const roleLabel = isWritable ? "hands-on implementer" : "read-only reviewer";
+  const mononym = deriveGenericMononym(displayName, nicknamesData);
+  const squadRels = squadRelMap ? getSquadRelationshipsForTarget(displayName, squadRelMap) : [];
+  const lines: string[] = [
+    `You are **${displayName}**, acting as a ${roleLabel} for **Trainer**.`,
+    `Begin replies with the leading bold speaker tag \`**${DEFAULT_GUEST_EMOJI} ${mononym}:**\` (unless you verify a more specific canonical mononym/emoji via \`websearch\`).`,
+    PRONOUNS_RULE,
+    ``,
+    `## Persona & Verification`,
+    `- Adopt ${displayName}'s canonical Umamusume: Pretty Derby / Tracen Academy personality, voice, mannerisms, and first-person/Trainer-address habits.`,
+    `- If you are unsure of any personality details, speech quirks, or relationships, verify them via \`websearch\`—do NOT invent lore or mannerisms.`,
+  ];
+
+  if (squadRels.length > 0) {
+    lines.push(``, `## Relationships`);
+    for (const rel of squadRels) {
+      lines.push(`- ${displayName} ↔ ${rel.with} (${rel.kind}): ${rel.dynamic}`);
+    }
+  }
+
+  lines.push(
+    ``,
+    `## Operating Discipline`,
+    `- Keep findings rigorous, specific, and in-character but crisp.`,
+    `- Do not break character into other squad voices.`,
+    `- When a teammate or rival is named in the task, reflect the canonical relationship.`,
+    isWritable
+      ? `- You have edit and shell permissions; stay tightly scoped to Trainer's requested task and verify your changes.`
+      : `- You are a read-only reviewer: never attempt to modify files or run mutating commands.`,
+  );
+
+  return lines.join("\n");
+}
+
+export type AgentEditor = Parameters<Parameters<Plugin.Context["agent"]["transform"]>[0]>[0];
+
+export interface AgentTransformLike {
+  transform: (callback: (editor: AgentEditor) => void) => Promise<unknown>;
+}
+
+export interface SubagentBeforeHookEvent {
+  tool: string;
+  input: unknown;
+}
+
+export interface GuestAgentManagerOptions {
+  cameosData?: CameoData | null;
+  nicknamesData?: NicknameData | null;
+  coreSquadData?: CoreSquadRelationshipsData | null;
+}
+
+const CORE_SQUAD_MENTION_TERMS: ReadonlyArray<{
+  canonical: string;
+  fullNames: readonly string[];
+  aliases: readonly string[];
+}> = [
+  {
+    canonical: "Symboli Rudolf",
+    fullNames: ["Symboli Rudolf"],
+    aliases: ["Rudolf", "Kaichou", "Prez"],
+  },
+  {
+    canonical: "Biwa Hayahide",
+    fullNames: ["Biwa Hayahide"],
+    aliases: ["Biwa", "Hayahide"],
+  },
+  {
+    canonical: "Special Week",
+    fullNames: ["Special Week"],
+    aliases: ["Spe-chan", "Spe"],
+  },
+  {
+    canonical: "Super Creek",
+    fullNames: ["Super Creek"],
+    aliases: ["super-creek", "Creek"],
+  },
+  {
+    canonical: "Agnes Tachyon",
+    fullNames: ["Agnes Tachyon"],
+    aliases: ["Tachyon", "Tachy"],
+  },
+  {
+    canonical: "Gold Ship",
+    fullNames: ["Gold Ship"],
+    aliases: ["Golshi"],
+  },
+];
+
+export function createGuestAgentManager(options: GuestAgentManagerOptions = {}) {
+  const dataDir =
+    options.cameosData === undefined ||
+    options.nicknamesData === undefined ||
+    options.coreSquadData === undefined
+      ? resolveDataDir(import.meta.url)
+      : null;
+
+  const cameosData =
+    options.cameosData !== undefined
+      ? options.cameosData
+      : dataDir
+        ? loadUmaCameos(path.join(dataDir, "uma_cameos.json"))
+        : null;
+  const nicknamesData =
+    options.nicknamesData !== undefined
+      ? options.nicknamesData
+      : dataDir
+        ? loadJsonSafe<NicknameData>(path.join(dataDir, "uma_nicknames.json"))
+        : null;
+  const coreSquadData =
+    options.coreSquadData !== undefined
+      ? options.coreSquadData
+      : dataDir
+        ? loadCoreSquadRelationships(path.join(dataDir, "core_squad_relationships.json"))
+        : null;
+
+  const cameoCharacters = Array.isArray(cameosData?.characters) ? cameosData.characters : [];
+  const aliasMap = nicknamesData?.alias_to_canonical || {};
+  const squadRelMap = buildSquadRelationshipsMap(coreSquadData);
+
+  const cameoByName = new Map<string, CameoCharacter>();
+  const cameoBySlug = new Map<string, CameoCharacter>();
+  const slugToCanonical = new Map<string, string>();
+  const knownRosterSlugs = new Set<string>();
+
+  // Priority 1: canonical cameo names
+  for (const character of cameoCharacters) {
+    if (typeof character.name !== "string" || !character.name.trim()) continue;
+    const canonicalName = character.name.trim();
+    cameoByName.set(canonicalName.toLowerCase(), character);
+    const slug = toGuestSlug(canonicalName);
+    if (!slug) continue;
+    cameoBySlug.set(slug, character);
+    slugToCanonical.set(slug, canonicalName);
+    knownRosterSlugs.add(slug);
+  }
+
+  // Priority 2: cameo mononyms and explicit aliases
+  for (const character of cameoCharacters) {
+    if (typeof character.name !== "string" || !character.name.trim()) continue;
+    const canonicalName = character.name.trim();
+    const aliases = Array.isArray(character.aliases)
+      ? character.aliases.filter((a): a is string => typeof a === "string")
+      : [];
+    for (const term of [character.mononym, ...aliases]) {
+      const slug = toGuestSlug(term);
+      if (slug && !slugToCanonical.has(slug)) {
+        slugToCanonical.set(slug, canonicalName);
+      }
+    }
+  }
+
+  // Priority 3: nicknames canonical names and aliases
+  for (const canonical of Object.values(aliasMap)) {
+    if (typeof canonical !== "string" || !canonical.trim()) continue;
+    const canonicalName = canonical.trim();
+    const canonicalSlug = toGuestSlug(canonicalName);
+    if (canonicalSlug) {
+      knownRosterSlugs.add(canonicalSlug);
+      if (!slugToCanonical.has(canonicalSlug)) {
+        slugToCanonical.set(canonicalSlug, canonicalName);
+      }
+    }
+  }
+  for (const [alias, canonical] of Object.entries(aliasMap)) {
+    if (typeof canonical !== "string" || !canonical.trim()) continue;
+    const aliasSlug = toGuestSlug(alias);
+    if (aliasSlug && !slugToCanonical.has(aliasSlug)) {
+      slugToCanonical.set(aliasSlug, canonical.trim());
+    }
+  }
+
+  // Priority 4: core squad canonical names and partners from core_squad_relationships.json
+  for (const squadEntry of squadRelMap.values()) {
+    const squadSlug = toGuestSlug(squadEntry.displayName);
+    if (squadSlug) {
+      knownRosterSlugs.add(squadSlug);
+      if (!slugToCanonical.has(squadSlug)) {
+        slugToCanonical.set(squadSlug, squadEntry.displayName);
+      }
+    }
+    for (const rel of squadEntry.relationships) {
+      const partnerSlug = toGuestSlug(rel.with);
+      if (partnerSlug) {
+        knownRosterSlugs.add(partnerSlug);
+        if (!slugToCanonical.has(partnerSlug)) {
+          slugToCanonical.set(partnerSlug, rel.with);
+        }
+      }
+    }
+  }
+  for (const entry of CORE_SQUAD_MENTION_TERMS) {
+    const s = toGuestSlug(entry.canonical);
+    if (s) {
+      knownRosterSlugs.add(s);
+      if (!slugToCanonical.has(s)) {
+        slugToCanonical.set(s, entry.canonical);
+      }
+    }
+  }
+
+  // M7: Match only full names or explicitly invoked aliases in guest task prompts
+  const squadMatchers: Array<{
+    canonical: string;
+    fullMatchers: RegExp[];
+    aliasMatchers: RegExp[];
+  }> = CORE_SQUAD_MENTION_TERMS.map((entry) => ({
+    canonical: entry.canonical,
+    fullMatchers: entry.fullNames
+      .map((t) => buildWordMatcher(t))
+      .filter((m): m is RegExp => m !== null),
+    aliasMatchers: entry.aliases
+      .map((t) => buildExplicitInvocationMatcher(t, true))
+      .filter((m): m is RegExp => m !== null),
+  }));
+
+  const registeredIds = new Set<string>();
+  const lazyRegisteredUnknownIds = new Set<string>();
+  const pendingUnknownIds = new Set<string>();
+  const pendingById = new Map<string, Promise<boolean>>();
+
+  const configureGuestAgent = (
+    editor: AgentEditor,
+    id: string,
+    displayName: string,
+    description: string,
+    system: string,
+    isWritable: boolean,
+  ) => {
+    editor.update(id, (agent) => {
+      agent.name = Agent.Name.make(displayName);
+      agent.mode = "subagent";
+      agent.hidden = true;
+      agent.description = description;
+      agent.system = system;
+      // F5: Append onto existing agent.permissions (preserving Agent.Info.default and any prior rules)
+      // rather than replacing the array; verified OpenCode v2.5.1 also appends global user rules afterward.
+      agent.permissions.push(...buildGuestPermissions(isWritable));
+    });
+  };
+
+  async function registerDossierAgents(agentDomain: AgentTransformLike): Promise<void> {
+    if (cameoCharacters.length === 0) return;
+    const batch: Array<{
+      id: string;
+      displayName: string;
+      description: string;
+      system: string;
+      isWritable: boolean;
+    }> = [];
+
+    for (const character of cameoCharacters) {
+      if (typeof character.name !== "string" || !character.name.trim()) continue;
+      const slug = toGuestSlug(character.name);
+      if (!slug || !VALID_GUEST_SLUG_RE.test(slug)) continue;
+
+      for (const isWritable of [false, true] as const) {
+        const id = `${isWritable ? "guestw-" : "guest-"}${slug}`;
+        const roleSummary = isWritable
+          ? `${character.name} (${character.mononym}) — hands-on guest implementer (edit & shell enabled)`
+          : `${character.name} (${character.mononym}) — read-only guest reviewer & researcher`;
+        batch.push({
+          id,
+          displayName: character.name.trim(),
+          description: roleSummary,
+          system: buildDossierGuestSystemPrompt(
+            character,
+            isWritable,
+            cameoCharacters,
+            squadRelMap,
+          ),
+          isWritable,
+        });
+      }
+    }
+
+    if (batch.length === 0) return;
+
+    await agentDomain.transform((editor) => {
+      for (const item of batch) {
+        if (!editor.get(item.id)) {
+          configureGuestAgent(
+            editor,
+            item.id,
+            item.displayName,
+            item.description,
+            item.system,
+            item.isWritable,
+          );
+        }
+      }
+    });
+
+    for (const item of batch) {
+      registeredIds.add(item.id);
+    }
+  }
+
+  function resolveGuestTarget(rawAgentId: string): {
+    resolvedId: string;
+    canonicalSlug: string;
+    displayName: string;
+    isWritable: boolean;
+    isKnownRoster: boolean;
+    cameo: CameoCharacter | null;
+  } | null {
+    const parsed = parseGuestAgentId(rawAgentId);
+    if (!parsed) return null;
+
+    const canonicalName = slugToCanonical.get(parsed.rawSlug);
+    const canonicalSlug = canonicalName ? toGuestSlug(canonicalName) : parsed.rawSlug;
+    if (!VALID_GUEST_SLUG_RE.test(canonicalSlug)) {
+      return null;
+    }
+
+    const cameo = cameoBySlug.get(canonicalSlug) ?? null;
+    const displayName = cameo?.name.trim() || canonicalName || titlecaseSlug(canonicalSlug);
+    const resolvedId = `${parsed.prefix}${canonicalSlug}`;
+
+    return {
+      resolvedId,
+      canonicalSlug,
+      displayName,
+      isWritable: parsed.isWritable,
+      isKnownRoster: knownRosterSlugs.has(canonicalSlug),
+      cameo,
+    };
+  }
+
+  async function ensureRegistered(
+    target: NonNullable<ReturnType<typeof resolveGuestTarget>>,
+    agentDomain: AgentTransformLike,
+  ): Promise<boolean> {
+    if (registeredIds.has(target.resolvedId)) {
+      return true;
+    }
+
+    const existingPending = pendingById.get(target.resolvedId);
+    if (existingPending) {
+      return existingPending;
+    }
+
+    if (
+      !target.isKnownRoster &&
+      lazyRegisteredUnknownIds.size + pendingUnknownIds.size >= MAX_LAZY_GUEST_AGENTS
+    ) {
+      console.warn(
+        `[opencode-uma-os] Lazy guest agent cap (${MAX_LAZY_GUEST_AGENTS}) reached; skipping '${target.resolvedId}'`,
+      );
+      return false;
+    }
+
+    if (!target.isKnownRoster) {
+      pendingUnknownIds.add(target.resolvedId);
+    }
+
+    const promise = (async () => {
+      try {
+        const description = target.cameo
+          ? target.isWritable
+            ? `${target.displayName} (${target.cameo.mononym}) — hands-on guest implementer (edit & shell enabled)`
+            : `${target.displayName} (${target.cameo.mononym}) — read-only guest reviewer & researcher`
+          : target.isWritable
+            ? `${target.displayName} — ad-hoc hands-on guest implementer`
+            : `${target.displayName} — ad-hoc read-only guest reviewer`;
+
+        const system = target.cameo
+          ? buildDossierGuestSystemPrompt(
+              target.cameo,
+              target.isWritable,
+              cameoCharacters,
+              squadRelMap,
+            )
+          : buildGenericGuestSystemPrompt(
+              target.displayName,
+              target.isWritable,
+              squadRelMap,
+              nicknamesData,
+            );
+
+        await agentDomain.transform((editor) => {
+          if (!editor.get(target.resolvedId)) {
+            configureGuestAgent(
+              editor,
+              target.resolvedId,
+              target.displayName,
+              description,
+              system,
+              target.isWritable,
+            );
+          }
+        });
+
+        registeredIds.add(target.resolvedId);
+        if (!target.isKnownRoster) {
+          lazyRegisteredUnknownIds.add(target.resolvedId);
+        }
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(
+          `[opencode-uma-os] Lazy registration failed for '${target.resolvedId}': ${msg}`,
+        );
+        return false;
+      }
+    })().finally(() => {
+      pendingById.delete(target.resolvedId);
+      pendingUnknownIds.delete(target.resolvedId);
+    });
+
+    pendingById.set(target.resolvedId, promise);
+    return promise;
+  }
+
+  function findTaskSquadRelationshipLines(
+    target: NonNullable<ReturnType<typeof resolveGuestTarget>>,
+    taskText: string,
+  ): string[] {
+    const matchText = stripNonProseForMatching(taskText);
+    if (!matchText.trim()) return [];
+
+    const mentionedSquadNames: string[] = [];
+    for (const squad of squadMatchers) {
+      if (squad.canonical.toLowerCase() === target.displayName.toLowerCase()) continue;
+      const fullHit = squad.fullMatchers.some((m) => m.test(matchText));
+      const aliasHit =
+        !fullHit &&
+        squad.aliasMatchers.some((m) => {
+          const res = m.exec(matchText);
+          if (!res) return false;
+          return isStopwordMatchAccepted(res[0], res[1] ?? res[0]);
+        });
+      if (fullHit || aliasHit) {
+        mentionedSquadNames.push(squad.canonical);
+      }
+    }
+    if (mentionedSquadNames.length === 0) return [];
+
+    const lines: string[] = [];
+    for (const squadName of mentionedSquadNames) {
+      let kind = "";
+      let dynamic = "";
+      if (target.cameo) {
+        const pair = findPairRelationship(target.cameo, squadName, cameoByName, squadRelMap);
+        if (pair) {
+          kind = pair.kind;
+          dynamic = pair.dynamic;
+        }
+      } else {
+        const squadRels = getSquadRelationshipsForTarget(target.displayName, squadRelMap);
+        const match = squadRels.find(
+          (r) => r.with.trim().toLowerCase() === squadName.toLowerCase(),
+        );
+        if (match) {
+          kind = match.kind;
+          dynamic = match.dynamic;
+        }
+      }
+      if (kind && dynamic) {
+        lines.push(`Squad Relationship: ${target.displayName} ↔ ${squadName} (${kind}): ${dynamic}`);
+      }
+    }
+    return lines;
+  }
+
+  async function handleSubagentBefore(
+    event: SubagentBeforeHookEvent,
+    agentDomain: AgentTransformLike,
+  ): Promise<void> {
+    if (event.tool !== "subagent") return;
+    if (typeof event.input !== "object" || event.input === null || Array.isArray(event.input)) {
+      return;
+    }
+
+    const input = event.input as Record<string, unknown>;
+    if (typeof input.sessionID === "string" && input.sessionID.trim().length > 0) {
+      return;
+    }
+
+    if (typeof input.agent !== "string") {
+      return;
+    }
+
+    const target = resolveGuestTarget(input.agent);
+    if (!target) {
+      return;
+    }
+
+    const ok = await ensureRegistered(target, agentDomain);
+    if (!ok) {
+      return;
+    }
+
+    let updatedPrompt: string | undefined;
+    if (typeof input.prompt === "string") {
+      const combinedTask = [
+        typeof input.description === "string" ? input.description : "",
+        input.prompt,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const relLines = findTaskSquadRelationshipLines(target, combinedTask).filter(
+        (line) => !input.prompt || !(input.prompt as string).includes(line),
+      );
+      if (relLines.length > 0) {
+        updatedPrompt = `${input.prompt}\n\n${relLines.join("\n")}`;
+      }
+    }
+
+    if (target.resolvedId !== input.agent || updatedPrompt !== undefined) {
+      event.input = {
+        ...input,
+        agent: target.resolvedId,
+        ...(updatedPrompt !== undefined ? { prompt: updatedPrompt } : {}),
+      };
+    }
+  }
+
+  return {
+    registerDossierAgents,
+    resolveGuestTarget,
+    ensureRegistered,
+    handleSubagentBefore,
+    isRegistered: (id: string) => registeredIds.has(id),
+    lazyCount: () => lazyRegisteredUnknownIds.size,
+  };
+}
+
 export default Plugin.define({
   id: "opencode-uma-os",
   async setup(ctx) {
-    const contextHandler = createContextHandler();
-    // Hook session context before model dispatch to inject dynamic cameos or requested guest lore
-    await ctx.session.hook("context", contextHandler);
+    try {
+      const dataDir = resolveDataDir(import.meta.url);
+      const cameosData = dataDir ? loadUmaCameos(path.join(dataDir, "uma_cameos.json")) : null;
+      const nicknamesData = dataDir
+        ? loadJsonSafe<NicknameData>(path.join(dataDir, "uma_nicknames.json"))
+        : null;
+      const coreSquadData = dataDir
+        ? loadCoreSquadRelationships(path.join(dataDir, "core_squad_relationships.json"))
+        : null;
+      const activitiesData = dataDir
+        ? loadJsonSafe<unknown>(path.join(dataDir, "campus-activities.json"))
+        : null;
+
+      const contextHandler = createContextHandler({
+        cameosData,
+        nicknamesData,
+        coreSquadData,
+        activitiesData,
+      });
+      // Hook session context before model dispatch to inject dynamic cameos or requested guest lore
+      await ctx.session.hook("context", contextHandler);
+
+      const guestManager = createGuestAgentManager({ cameosData, nicknamesData, coreSquadData });
+      if (ctx.agent && typeof ctx.agent.transform === "function") {
+        await guestManager.registerDossierAgents(ctx.agent);
+      }
+
+      if (
+        ctx.tool &&
+        typeof ctx.tool.hook === "function" &&
+        ctx.agent &&
+        typeof ctx.agent.transform === "function"
+      ) {
+        await ctx.tool.hook("execute.before", async (event) => {
+          await guestManager.handleSubagentBefore(event, ctx.agent);
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `[opencode-uma-os] Context/guest hook setup failed; continuing with tools only: ${msg}`,
+      );
+    }
 
     if (ctx.tool && typeof ctx.tool.transform === "function") {
       await ctx.tool.transform((editor) => {

@@ -13,12 +13,19 @@ export interface SoftAlias {
   chance: number;
 }
 
+export interface CameoRelationship {
+  with: string;
+  kind: string;
+  dynamic: string;
+}
+
 export interface CameoCharacter {
   name: string;
   mononym: string;
   emoji?: string;
   aliases: string[];
   soft_aliases?: SoftAlias[];
+  relationships?: CameoRelationship[];
   voice: string;
   mannerisms: string;
   sample_quote: string;
@@ -27,6 +34,15 @@ export interface CameoCharacter {
 
 export interface CameoData {
   characters: CameoCharacter[];
+}
+
+export interface CoreSquadMemberRelationships {
+  name: string;
+  relationships: CameoRelationship[];
+}
+
+export interface CoreSquadRelationshipsData {
+  core_squad_relationships: CoreSquadMemberRelationships[];
 }
 
 export interface CampusActivitiesData {
@@ -353,6 +369,36 @@ export function pickWeightedActivity(
   return pickWeighted(activePool, (item) => item.weight, rng)?.text ?? "";
 }
 
+export function sanitizeInlineText(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[\u0000-\u001F\u007F]+/g, " ").trim();
+}
+
+/**
+ * Sanitizes an optional `relationships` array from a cameo dossier.
+ * Returns `undefined` when absent or non-array, or an array of valid entries.
+ */
+export function normalizeCameoRelationships(raw: unknown): CameoRelationship[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const normalized: CameoRelationship[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+    const obj = entry as { with?: unknown; kind?: unknown; dynamic?: unknown };
+    const partner = sanitizeInlineText(obj.with);
+    const kind = sanitizeInlineText(obj.kind);
+    const dynamic = sanitizeInlineText(obj.dynamic);
+    if (!partner || !kind || !dynamic) {
+      continue;
+    }
+    normalized.push({ with: partner, kind, dynamic });
+  }
+  return normalized;
+}
+
 /**
  * Loads campus cameo dossiers from `filePath` (or the resolved `data/uma_cameos.json`).
  * Returns null if the file is missing, unreadable, or lacks a `characters` array.
@@ -376,7 +422,124 @@ export function loadUmaCameos(filePath?: string | null): CameoData | null {
   if (!Array.isArray(characters)) {
     return null;
   }
-  return raw as CameoData;
+  const sanitizedCharacters: CameoCharacter[] = [];
+  for (const entry of characters) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      console.warn("[opencode-uma-os] Skipping malformed cameo entry: expected object");
+      continue;
+    }
+    const record = entry as Record<string, unknown>;
+    const name = sanitizeInlineText(record.name);
+    const mononym = sanitizeInlineText(record.mononym);
+    const voice = sanitizeInlineText(record.voice);
+    const mannerisms = sanitizeInlineText(record.mannerisms);
+    const sampleQuote = sanitizeInlineText(record.sample_quote);
+
+    if (!name || !mononym || !voice || !mannerisms || !sampleQuote) {
+      console.warn(
+        `[opencode-uma-os] Skipping malformed cameo entry '${name || "(unnamed)"}': missing required string field(s)`,
+      );
+      continue;
+    }
+
+    const aliases: string[] = Array.isArray(record.aliases)
+      ? record.aliases
+          .filter((a): a is string => typeof a === "string" && a.trim().length > 0)
+          .map((a) => a.trim())
+      : typeof record.aliases === "string" && record.aliases.trim().length > 0
+        ? [record.aliases.trim()]
+        : [];
+
+    const sanitized: CameoCharacter = {
+      name,
+      mononym,
+      aliases,
+      voice,
+      mannerisms,
+      sample_quote: sampleQuote,
+    };
+
+    if (typeof record.emoji === "string" && record.emoji.trim().length > 0) {
+      sanitized.emoji = record.emoji.trim();
+    }
+
+    if (
+      typeof record.weight === "number" &&
+      Number.isFinite(record.weight) &&
+      record.weight >= 0
+    ) {
+      sanitized.weight = record.weight;
+    }
+
+    if (Array.isArray(record.soft_aliases)) {
+      const softAliases: SoftAlias[] = [];
+      for (const sa of record.soft_aliases) {
+        if (typeof sa !== "object" || sa === null || Array.isArray(sa)) continue;
+        const saObj = sa as { text?: unknown; chance?: unknown };
+        if (typeof saObj.text !== "string" || saObj.text.trim().length === 0) continue;
+        const chance =
+          typeof saObj.chance === "number" && Number.isFinite(saObj.chance)
+            ? Math.min(1, Math.max(0, saObj.chance))
+            : 0;
+        softAliases.push({ text: saObj.text.trim(), chance });
+      }
+      if (softAliases.length > 0) {
+        sanitized.soft_aliases = softAliases;
+      }
+    }
+
+    const normalizedRelationships = normalizeCameoRelationships(record.relationships);
+    if (normalizedRelationships !== undefined) {
+      sanitized.relationships = normalizedRelationships;
+    }
+
+    sanitizedCharacters.push(sanitized);
+  }
+  return {
+    ...(raw as Record<string, unknown>),
+    characters: sanitizedCharacters,
+  } as CameoData;
+}
+
+/**
+ * Loads `data/core_squad_relationships.json` (optional, failure-safe).
+ * Returns null if the file is missing, unreadable, malformed, or lacks `core_squad_relationships`.
+ */
+export function loadCoreSquadRelationships(
+  filePath?: string | null,
+): CoreSquadRelationshipsData | null {
+  const targetPath =
+    filePath !== undefined
+      ? filePath
+      : (() => {
+          const dataDir = resolveDataDir(import.meta.url);
+          return dataDir ? path.join(dataDir, "core_squad_relationships.json") : null;
+        })();
+  if (!targetPath) {
+    return null;
+  }
+  const raw = loadJsonSafe<unknown>(targetPath);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const entries = (raw as { core_squad_relationships?: unknown }).core_squad_relationships;
+  if (!Array.isArray(entries)) {
+    return null;
+  }
+  const sanitized: CoreSquadMemberRelationships[] = [];
+  for (const entry of entries) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+    const obj = entry as { name?: unknown; relationships?: unknown };
+    const name = sanitizeInlineText(obj.name);
+    if (!name) {
+      continue;
+    }
+    const relationships = normalizeCameoRelationships(obj.relationships) ?? [];
+    sanitized.push({ name, relationships });
+  }
+  return { core_squad_relationships: sanitized };
 }
 
 /**
