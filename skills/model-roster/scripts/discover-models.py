@@ -5,10 +5,13 @@ Discovers active models in OpenCode and LM Studio, noting tool capabilities and 
 """
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 import urllib.request
 import urllib.error
+from pathlib import Path
 
 def get_opencode_models():
     try:
@@ -26,10 +29,11 @@ def get_opencode_models():
 
 def get_lmstudio_loaded():
     loaded = []
+    lms_bin = os.environ.get("LMS_BIN") or shutil.which("lms") or str(Path.home() / ".lmstudio" / "bin" / "lms")
     # Try lms ps first
     try:
         proc = subprocess.run(
-            ["/Users/sfadmin/.lmstudio/bin/lms", "ps"],
+            [lms_bin, "ps"],
             capture_output=True,
             text=True,
             check=True
