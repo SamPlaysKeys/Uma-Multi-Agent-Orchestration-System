@@ -13,7 +13,7 @@
     "build": "tsc",
     "watch": "tsc --watch",
     "pretest": "npm run build",
-    "test": "node --test test/test-plugin.mjs",
+    "test": "node --test test/test-plugin.mjs test/test-models.mjs",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
@@ -26,7 +26,8 @@
   "author": "SamPlaysKeys",
   "license": "MIT",
   "dependencies": {
-    "@opencode/plugin": "^2.2.0"
+    "@opencode/plugin": "^2.2.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@opentui/core": "^0.9.7",

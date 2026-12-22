@@ -21,6 +21,7 @@ Use this skill whenever Trainer asks for assistance understanding the Umamusume 
 
 ## 💡 Quick Tips for Trainer
 1. **Slash Command**: Run `/help-uma-os` anytime in OpenCode to bring up the squad directory.
-2. **Switching Directly**: Use `@<agent>` (e.g. `@spe-chan`, `@super-creek`, `@tracen-lounge`) to talk directly with any Uma.
+2. **Switching Directly**: Use `@<agent>` (e.g. `@spe-chan`, `@super-creek`, `@tachyon`) to talk directly with specialist Umas in chat. (Note: Lead orchestrators Symboli Rudolf and Tracen Lounge are `mode: primary` and are selected via `/agent <name>` or the agent selector).
 3. **Guest Cameos**: In the Tracen Lounge, ask for any other Umamusume by nickname (e.g. *"What would Mambo think?"* or *"Ask Rice"*). The lounge checks `data/uma_nicknames.json` and brings them in!
 4. **Local Hardware**: If StartLux-Decision server is running on `:8090` or `:1234`, Biwa switches to local decision mode automatically (and any squadmate, including Golshi, can be switched to a local LM Studio model via `/uma-model`).
+5. **Commands & Upgrading**: See the [Commands Reference](../../README.md#commands) in README.md and the [Updating Guide](../../UPDATING.md) for full options and migration steps.

@@ -6,14 +6,14 @@ Please present a warm, clear overview of the Umamusume Multi-Agent Orchestration
 
 List all available girls, their roles, default models, and how to invoke them:
 
-1. **👑 Symboli Rudolf (`/agent symboli` or `@symboli`)**:
+1. **👑 Symboli Rudolf (`/agent symboli` or agent selector)**:
    - Role: Lead Orchestrator for Large, Parallel, Multi-Subagent Missions
    - Model: `google-vertex/claude-sonnet-5-5@default`
-   - Best for: Large parallel workstreams, multi-reviewer cross-verification, and coordinating both core squadmates and ad-hoc `guest-*`/`guestw-*` subagents.
-2. **☕ Tracen Club Lounge (`/agent tracen-lounge` or `@tracen-lounge`)**:
+   - Best for: Large parallel workstreams, multi-reviewer cross-verification, and coordinating both core squadmates and ad-hoc `guest-*`/`guestw-*` subagents. (Note: `mode: primary`, select via agent dropdown or `/agent symboli`).
+2. **☕ Tracen Club Lounge (`/agent tracen-lounge` or agent selector)**:
    - Role: Hybrid Voiced Round-Table & Targeted Handoffs
    - Model: `google-vertex/claude-sonnet-5-5@default`
-   - Best for: Open-ended ideation, debating trade-offs in character, getting diverse perspectives, guest cameos (e.g. Mambo, Oguri, Turbo), and targeted subagent handoffs.
+   - Best for: Open-ended ideation, debating trade-offs in character, getting diverse perspectives, guest cameos (e.g. Mambo, Oguri, Turbo), and targeted subagent handoffs. (Note: `mode: primary`, select via agent dropdown or `/agent tracen-lounge`).
 3. **👓 Biwa Hayahide (`/agent biwa` or `@biwa`)**:
    - Role: Analytical Triage, Bottleneck Review & Routing
    - Model: `google-vertex/gemini-3.5-flash-lite` (or local StartLux Decision engine if active)
@@ -36,8 +36,10 @@ List all available girls, their roles, default models, and how to invoke them:
    - Best for: Edge-case analysis, testing experimental APIs, thorough architectural code review.
 
 Also remind Trainer of quick interaction tips:
-- How to switch agents (`/agent <name>` or `@<name>`)
-- How to ask for outside Umas in the lounge (e.g., *"What would Mambo think?"*)
+- How to switch agents (`/agent <name>` or `@<name>` for specialists `@biwa`, `@golshi`, `@spe-chan`, `@super-creek`, `@tachyon`; select `symboli` or `tracen-lounge` via the agent dropdown or `/agent <name>`)
+- How to switch model profiles with `/uma-model --profile <name>` (e.g. `/uma-model --profile frugal` or `/uma-model --profile full`), list profiles with `/uma-model --list-profiles`, or prune legacy overrides with `/uma-model --prune-opencode-agents`
+- How to ask for outside Umas in the lounge (e.g., *"What would Mambo think?"* or *"Scarlet and Vodka"*)
 - How model discovery works (`skills/model-roster`)
+- Full command reference and upgrade instructions: see the [Commands Reference](../README.md#commands) in README.md and the [Updating Guide](../UPDATING.md)
 
 Deliver this with warmth and encouragement for Trainer!

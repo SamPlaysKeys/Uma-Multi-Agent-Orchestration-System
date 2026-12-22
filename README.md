@@ -45,7 +45,7 @@ flowchart TD
     Trainer -->|1-on-1 Pairing| Solo["🎯 Solo Specialist<br/>mode: all · 0% ambient cameos"]
 
     subgraph Squad["Core Squad Specialists"]
-        direction LR
+        direction TD
         Biwa["👓 Biwa Hayahide<br/>Triage · fast_triage"]
         Golshi["🚢 Gold Ship<br/>Read-Only Scout · scout"]
         SpeChan["🍠 Special Week<br/>Implementer · workhorse"]
@@ -85,14 +85,14 @@ flowchart TD
 
 ### ⚖️ Symboli vs. Tracen Lounge: Which Do I Use?
 
-| Dimension | 👑 `symboli` ("Pull Out the Big Guns") | ☕ `tracen-lounge` (Hybrid Clubroom) |
-| :--- | :--- | :--- |
-| **Best For** | Large, parallel, many-subagent engineering missions, cross-verification & multi-reviewer audits | Brainstorming, trade-off debates, exploratory questions & selective targeted handoffs |
-| **Tools & Permissions** | `edit: deny`; `read`/`glob`/`grep`/`webfetch`/`websearch`/`skill: allow`; `shell` (`*`: `ask` fallback) restricted to exact read-only `git status`/`diff`/`log`/`show`, `ls`/`pwd`/`which`, `lms`, 5 `opencode api get` endpoints & 2 `model-roster` scripts (uses `read`/`grep`/`glob` to search); `subagent` for 5 core + `guest-*`/`guestw-*` | `edit: deny`; `shell: deny`; `read`/`glob`/`grep`/`websearch`/`webfetch`/`subagent: allow` |
-| **Who Does the Work** | `<~3` lookups inline; broader work fanned out in parallel to core squad & `guest-*`/`guestw-*` | **Open Room**: conversational banter & read-only checks. **Task Handoff**: strictly assigned Umas via real `subagent` runs |
-| **Voicing Squad & Guests** | **Never** voices squadmates or guests; every girl runs as a real `subagent` | Voices the 6 core Umas & cameos in clubroom dialogue; still uses real `subagent`s for assigned task work |
-| **2+ Workstream Reporting** | Dispatches a real `super-creek` subagent to produce the `Report` table + 3-line `Gaps/conflicts`, then adds Rudolf's synthesis | Voices **Creek** directly to present the `Report` table, followed by **Rudolf**'s executive summary |
-| **Ambient Cameo Rate** | `8%` plugin context hook probability | `25%` plugin context hook probability *(~15–20% drop-in pacing in prompt)* |
+| Dimension                   | 👑 `symboli` ("Pull Out the Big Guns")                                                                                                                                                                                                                                                                                                           | ☕ `tracen-lounge` (Hybrid Clubroom)                                                                                        |
+| :-------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| **Best For**                | Large, parallel, many-subagent engineering missions, cross-verification & multi-reviewer audits                                                                                                                                                                                                                                                  | Brainstorming, trade-off debates, exploratory questions & selective targeted handoffs                                      |
+| **Tools & Permissions**     | `edit: deny`; `read`/`glob`/`grep`/`webfetch`/`websearch`/`skill: allow`; `shell` (`*`: `ask` fallback) restricted to exact read-only `git status`/`diff`/`log`/`show`, `ls`/`pwd`/`which`, `lms`, 5 `opencode api get` endpoints & 2 `model-roster` scripts (uses `read`/`grep`/`glob` to search); `subagent` for 5 core + `guest-*`/`guestw-*` | `edit: deny`; `shell: deny`; `read`/`glob`/`grep`/`websearch`/`webfetch`/`subagent: allow`                                 |
+| **Who Does the Work**       | `<~3` lookups inline; broader work fanned out in parallel to core squad & `guest-*`/`guestw-*`                                                                                                                                                                                                                                                   | **Open Room**: conversational banter & read-only checks. **Task Handoff**: strictly assigned Umas via real `subagent` runs |
+| **Voicing Squad & Guests**  | **Never** voices squadmates or guests; every girl runs as a real `subagent`                                                                                                                                                                                                                                                                      | Voices the 6 core Umas & cameos in clubroom dialogue; still uses real `subagent`s for assigned task work                   |
+| **2+ Workstream Reporting** | Dispatches a real `super-creek` subagent to produce the `Report` table + 3-line `Gaps/conflicts`, then adds Rudolf's synthesis                                                                                                                                                                                                                   | Voices **Creek** directly to present the `Report` table, followed by **Rudolf**'s executive summary                        |
+| **Ambient Cameo Rate**      | `8%` plugin context hook probability                                                                                                                                                                                                                                                                                                             | `25%` plugin context hook probability *(~15–20% drop-in pacing in prompt)*                                                 |
 
 ### 🤝 Who Works With Whom (Canonical Relationships)
 
@@ -216,7 +216,75 @@ cd Uma-Multi-Agent-Orchestration-System
 | `--copy` | Copies standalone files into `~/.config/opencode/` and marks copied Python scripts executable. | Keeping an isolated snapshot separate from your local git clone. |
 | `--configure` (`-i`) | Runs `python3 scripts/configure.py` before deploying files. | Picking your preferred AI provider preset right away on first install. |
 
-Whenever `./install.sh` runs, it also builds `plugin/` (`npm install && npm run build`) and registers the plugin path automatically in `~/.config/opencode/opencode.jsonc` (or `opencode.json`) and `cli.json` (if present). Without `--configure`, it applies your current `uma-config.yaml` preset via `scripts/configure.py --apply` so your local OpenCode config is immediately ready!
+Whenever `./install.sh` runs, it also builds `plugin/` (`npm install && npm run build`) and registers the plugin path automatically in `~/.config/opencode/opencode.jsonc` (or `opencode.json`) and `cli.json` (if present). Without `--configure`, it applies your current `uma-config.yaml` preset via `scripts/configure.py --apply` so your `~/.uma/models.yaml` configuration is immediately ready!
+
+> 🔄 **Upgrading from an earlier release?** Read the [Updating Guide (`UPDATING.md`)](./UPDATING.md) for step-by-step instructions on migrating legacy `opencode.jsonc` model settings to `~/.uma/models.yaml`, running the one-time prune command, and reviewing behavioral changes.
+
+<a id="commands"></a>
+### 🎮 Commands
+
+#### Which One Do I Reach For?
+
+| Task / Goal | Reach for | Example Command |
+| :--- | :--- | :--- |
+| **Day-to-day model change** | Slash command `/uma-model` | `/uma-model spe-chan google-vertex/gemini-4-hydrogen` |
+| **Wholesale preset switch** | CLI script `scripts/configure.py` | `python3 scripts/configure.py --preset frugal --apply` |
+| **One-time model migration** | Slash command or CLI flag | `/uma-model --prune-opencode-agents` |
+| **Cheap / frugal mode switch** | Slash command `/uma-model --profile` | `/uma-model --profile frugal` |
+
+#### Slash Commands
+
+Interactive slash commands available directly in the OpenCode chat prompt:
+
+| Command | Arguments / Options | Description | Notes |
+| :--- | :--- | :--- | :--- |
+| `/uma-model` | `<agent\|guests\|all> <provider/model\|reset>` | View or override model assignments in `~/.uma/models.yaml`'s active profile. | Aliases: `rudolf`, `lounge`, `spe`, `creek`, `gship` (also `goldship`, `guest`). **Note:** the slash command passes only the first two arguments (`$1 $2`). |
+| `/uma-model` | `--profile <name>` | Switch the active model profile in `~/.uma/models.yaml`. | E.g. `/uma-model --profile frugal` or `/uma-model --profile full`. |
+| `/uma-model` | `--list-profiles` | List all available profiles and indicate which profile is active. | Profiles live in `~/.uma/models.yaml`. |
+| `/uma-model` | `--prune-opencode-agents` | One-time migration: strip static `agents.*.model` overrides from `opencode.jsonc`. | Creates a timestamped `.bak` backup first. |
+| `/uma-swap` | `<role\|all> <uma\|reset>` | Inspect or swap an alternate Uma into an active capability tier. | Roles: `workhorse`, `debugger`, `researcher`, `fast_triage`, `scout`, `all`. No args = status card of all 5 tiers; single role = tier details and candidates. State saved to `~/.uma/roster.json`. |
+| `/uma-events` | `[on\|off\|toggle\|status\|reset]` | Configure or toggle realtime campus time-of-day and ambient events. | Executes `manage-uma-settings.py events $1` against `~/.uma/settings.json`. |
+| `/help-uma-os` | *(none)* | Display the Umamusume Multi-Agent roster, roles, models, and usage guide. | Squad directory and quick interaction reference. |
+
+> **Note on Cameos via CLI**: While `manage-uma-settings.py` includes a `cameos` subcommand, `/uma-events` only configures campus events (`events $1`). To configure cameos directly from the command line, use `python3 ~/.config/opencode/skills/model-roster/scripts/manage-uma-settings.py cameos <on|off|toggle|status|reset>`.
+
+#### Native Plugin Tools
+
+Tools registered by the `opencode-uma-os` plugin for in-session model execution:
+
+| Tool Name | Parameters | Description |
+| :--- | :--- | :--- |
+| `set_uma_model` | `agent: string`, `model: string` | Sets or resets an agent's model override in `~/.uma/models.yaml`'s active profile (`model: "reset"` restores baseline defaults). Valid agents: `symboli`, `tracen-lounge`, `spe-chan`, `super-creek`, `tachyon`, `biwa`, `golshi`, `guests`, `all`. |
+| `set_uma_profile` | `profile: string` | Switches the active model profile in `~/.uma/models.yaml`. Pass `profile: "list"` (or `"status"`) to inspect available profiles without switching. |
+| `swap_uma_role` | `role: string`, `uma: string` | Swaps an Uma into a capability tier role in `~/.uma/roster.json` (`uma: "reset"` restores baseline primaries). Valid roles: `workhorse`, `debugger`, `researcher`, `fast_triage`, `scout`, `all`. |
+| `set_uma_events` | `action: string` | Configures or toggles campus events in `~/.uma/settings.json` (`"on"`, `"off"`, `"toggle"`, `"status"`, `"reset"`). |
+
+> **🔒 Guest Permission Guardrail**: Visiting guest subagents (`guest-*` and `guestw-*`) are explicitly **denied** access to all four tools above (`set_uma_model`, `set_uma_profile`, `swap_uma_role`, `set_uma_events`). Only core squad members can reconfigure system settings.
+
+#### Python Helper Scripts & CLI Options
+
+Standalone CLI utilities located in `skills/model-roster/scripts/` and `scripts/`:
+
+| Script | Positional Arguments / Subcommands | Options & Flags | Environment Overrides |
+| :--- | :--- | :--- | :--- |
+| `skills/model-roster/scripts/set-agent-model.py` | `<agent\|guests\|all> <model\|reset>` (no args = status card; 1 arg = agent query) | `--profile <name>`<br>`--list-profiles`<br>`--prune-opencode-agents` | `UMA_HOME`<br>`UMA_MODELS_PATH`<br>`OPENCODE_CONFIG_PATH` |
+| `skills/model-roster/scripts/swap-agent-role.py` | `<role\|all> <uma\|reset>` (no args = status card; 1 arg = role details) | *(none)* | `UMA_ROSTER_PATH` |
+| `skills/model-roster/scripts/manage-uma-settings.py` | `show` \| `status`<br>`reset`<br>`events [on\|off\|toggle\|status\|reset]`<br>`cameos [on\|off\|toggle\|status\|reset]` | *(none)* | `UMA_SETTINGS_PATH` |
+| `skills/model-roster/scripts/discover-models.py` | *(none)* | `--json` (dumps machine-readable model and provider summary) | `LMS_BIN` (path to `lms` CLI) |
+| `skills/model-roster/scripts/ask-biwa.py` | *(none)* | `--check` (verify decision server availability)<br>`--input` / `--state <text>` (task context)<br>`--question <json>` (structured query)<br>`--model <id>` (explicit decision model)<br>`--url <url>` (explicit server endpoint) | `STARTLUX_URL` |
+| `scripts/configure.py` | *(none)* (launches interactive setup wizard when run with no arguments) | `--apply` (write `uma-config.yaml` preset to `~/.uma/models.yaml`)<br>`--preset <name>` (switch preset & apply)<br>`--single-model <model>` (assign all agents to one model)<br>`--show` (display current agent mappings)<br>`--list-models` (list discovered OpenCode models)<br>`--update-markdown` (also update `agents/*.md` frontmatter in Git)<br>`--profile <name>` (switch active profile)<br>`--list-profiles` (list profiles)<br>`--prune-opencode-agents` (strip static model overrides) | *(none)* |
+| `scripts/generate-markdown.py` | *(none)* | *(no options; regenerates `Uma_nicknames.md` from `data/uma_nicknames.json`)* | *(none)* |
+
+#### 🗣️ Calling Agents in OpenCode
+
+- **Specialist Subagents (`@` list)**:
+  `@biwa`, `@golshi`, `@spe-chan`, `@super-creek`, and `@tachyon` are configured with `mode: all`. You can mention them directly in any chat prompt (e.g. *"@golshi please scout the config files"* or *"@spe-chan let's run the test suite"*).
+- **Lead Orchestrators (Primary Mode)**:
+  **Symboli Rudolf** (`symboli`) and **Tracen Club Lounge** (`tracen-lounge`) are configured with `mode: primary`. By OpenCode design, **primary agents do NOT appear in the `@` autocomplete list**! Select them from OpenCode's agent selector dropdown or invoke them via `/agent symboli` or `/agent tracen-lounge` (or the `--agent` CLI flag).
+- **Visiting Guest Agents (`guest-*` & `guestw-*`)**:
+  Visiting guest agents are registered dynamically as hidden agents in-memory by the plugin. They are **not typed directly** by Trainer; instead, Symboli Rudolf and the Tracen Lounge spawn them autonomously on demand (e.g., `guest-daiwa-scarlet` for read-only consultation, or `guestw-twin-turbo` for workhorse edits) when campus cameos trigger or when you ask for outside students.
+- **Script Paths after Installation**:
+  After running `./install.sh`, helper scripts are deployed to `~/.config/opencode/skills/model-roster/scripts/`. On a default symlink install (`--symlink`), this path points directly into your active Git repository checkout, meaning script updates immediately reflect whichever branch is currently checked out.
 
 ### 🎮 Everyday Commands in OpenCode
 
@@ -293,10 +361,76 @@ python3 scripts/configure.py --show
 python3 scripts/configure.py --list-models
 python3 scripts/configure.py --preset aperture        # Also accepts: tailscale, vertex, gemini, openai, anthropic, ollama, lmstudio, free-opencode, etc.
 python3 scripts/configure.py --single-model anthropic/claude-3-7-sonnet
-python3 scripts/configure.py --apply                  # Sync active uma-config.yaml preset to ~/.config/opencode/opencode.jsonc
+python3 scripts/configure.py --apply                  # Sync active uma-config.yaml preset to ~/.uma/models.yaml
+python3 scripts/configure.py --prune-opencode-agents  # Prune static agents.*.model blocks from opencode.jsonc
 ```
 
-> **Local Decoupling**: `configure.py` writes resolved model assignments to `~/.config/opencode/opencode.jsonc` under the `"agents"` key (preserving your existing config and creating a timestamped `.bak.*` backup first). Your `agents/*.md` files stay clean in Git unless you explicitly pass `--update-markdown`. See [`examples/opencode-model-overrides.jsonc`](./examples/opencode-model-overrides.jsonc) for a reference snippet.
+> **Local Decoupling (`~/.uma/models.yaml`)**: `uma-config.yaml` defines the repo's capability tier presets, while user choices and active profiles live in `~/.uma/models.yaml` (loaded in-memory by the `opencode-uma-os` plugin). `configure.py --apply` writes resolved model assignments directly into `~/.uma/models.yaml` under the active profile. Your `agents/*.md` files stay clean in Git unless you explicitly pass `--update-markdown`.
+
+### 📁 Model selection (`~/.uma/models.yaml`)
+
+UMA OS manages agent models through a single, commentable YAML file at `~/.uma/models.yaml`. For quick command syntax, see the [Commands Reference](#commands); if you are upgrading from an earlier release, follow the [Updating Guide (`UPDATING.md`)](./UPDATING.md).
+
+#### Schema & Profiles
+```yaml
+# Active profile applied to the squad
+active: frugal
+
+# Default model assigned to visiting guest subagents (guest-* and guestw-*)
+guests: "google-vertex/gemini-3.8-flash"
+
+profiles:
+  frugal:
+    symboli: "google-vertex/gemini-4-carbon"
+    tracen-lounge: "google-vertex/gemini-4-carbon"
+    spe-chan: "google-vertex/gemini-4-hydrogen"
+    super-creek: "google-vertex/gemini-4-carbon"
+    tachyon: "google-vertex/gemini-4-carbon"
+    biwa: "google-vertex/gemini-3.5-flash-lite"
+    golshi: "google-vertex/gemini-3.8-flash"
+
+  full:
+    symboli: "google-vertex/claude-sonnet-5-5@default"
+    tracen-lounge: "google-vertex/claude-sonnet-5-5@default"
+    spe-chan: "google-vertex/gemini-4-hydrogen"
+    super-creek: "google-vertex/claude-sonnet-5-5@default"
+    tachyon: "google-vertex/claude-sonnet-5-5@default"
+    biwa: "google-vertex/gemini-3.5-flash-lite"
+    golshi: "google-vertex/gemini-3.8-flash"
+    guests: "anthropic/claude-3-7-sonnet" # Profiles can override default guest models
+```
+
+Model strings follow `provider/model[#variant]`, splitting on the **first** `/` only, so nested slash IDs (e.g. `aperture-openai-compatible/anthropic/claude-sonnet-5.5`) and `@` qualifiers (e.g. `google-vertex/claude-sonnet-5-5@default`) are preserved intact.
+
+> **Comment Preservation**: Writes to `~/.uma/models.yaml` (from `/uma-model`, `set_uma_model`, `set_uma_profile`, and `configure.py --apply`) preserve comments, commented-out lines, and key ordering. `configure.py --apply` updates only its targeted profile block without touching other profiles or surrounding comments.
+
+#### Precedence Caveat & One-Time Prune
+OpenCode's configuration layer resolves models in strict order:
+1. Agent Markdown frontmatter (`agents/*.md`)
+2. Plugin in-memory transforms (`ctx.agent.transform`)
+3. `opencode.jsonc` (`agents.<name>.model`)
+
+Because **`opencode.jsonc` always wins over in-memory transforms**, static `agents.*.model` blocks in `~/.config/opencode/opencode.jsonc` prevent `models.yaml` from taking effect.
+- **Conflict Detection**: The plugin automatically detects conflicts between `opencode.jsonc` and `models.yaml` on startup and logs a single actionable warning.
+- **One-Time Migration**: Prune legacy static model overrides from `opencode.jsonc` with either:
+  ```bash
+  python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --prune-opencode-agents
+  # or
+  python3 scripts/configure.py --prune-opencode-agents
+  ```
+  This creates a timestamped backup (`opencode.jsonc.bak.YYYYMMDD_HHMMSS`) before removing only the `agents.*.model` entries, leaving all other settings (permissions, providers, plugins, etc.) completely intact. (See the [Updating Guide (`UPDATING.md`)](./UPDATING.md) for full migration details).
+
+#### Profile Management
+Switch profiles or inspect available choices at any time:
+```bash
+/uma-model --profile frugal      # Switch active profile to frugal
+/uma-model --list-profiles       # List available profiles in models.yaml
+```
+Or via the native `set_uma_profile` plugin tool:
+- `set_uma_profile({ profile: "full" })`
+- `set_uma_profile({ profile: "list" })`
+
+> **Note on Live Reload**: The plugin uses `statSync` mtime caching so file edits reload whenever transforms replay, but live in-memory reload during a running server session remains untested. Restarting OpenCode or opening a new chat guarantees updated models take effect.
 
 ### 🔄 In-Session Model Switching (`/uma-model` & `set_uma_model`)
 
@@ -304,16 +438,21 @@ Need to swap a squadmate's model mid-workflow? You have two equivalent ways—bo
 
 1. **Slash Command (`/uma-model`)**:
    ```text
-   /uma-model                                              # Inspect all 7 agents & defaults
+   /uma-model                                              # Inspect all 7 agents, guests & active profile
    /uma-model spe-chan                                     # Inspect Spe-chan's current & baseline model
-   /uma-model golshi opencode/nemotron-3.5-lightning-free  # Override Gold Ship to another cloud flash model
+   /uma-model golshi opencode/nemotron-3.5-lightning-free  # Override Gold Ship in the active profile
+   /uma-model guests anthropic/claude-3-7-sonnet           # Update the default model for guest subagents
    /uma-model all anthropic/claude-3-7-sonnet              # Switch the entire squad at once
    /uma-model spe-chan reset                               # Restore baseline default
+   /uma-model --profile full                               # Switch active profile to 'full'
+   /uma-model --list-profiles                              # List all available profiles
+   /uma-model --prune-opencode-agents                      # Remove legacy static overrides from opencode.jsonc
    ```
    Supports convenient aliases: `rudolf` → `symboli`, `lounge` → `tracen-lounge`, `spe` → `spe-chan`, `creek` → `super-creek`, and `gship` / `goldship` → `golshi`.
-2. **Native Plugin Tools (`set_uma_model`, `swap_uma_role`, `set_uma_events`)**:
+2. **Native Plugin Tools (`set_uma_model`, `set_uma_profile`, `swap_uma_role`, `set_uma_events`)**:
    Agents can also invoke the native tools exposed by `opencode-uma-os`:
-   - `set_uma_model`: `{ agent, model }` (`model: "reset"` restores baseline defaults). OpenCode picks up updated overrides on your next new chat or `/reload`.
+   - `set_uma_model`: `{ agent, model }` (writes to `~/.uma/models.yaml`'s active profile; `model: "reset"` removes the override).
+   - `set_uma_profile`: `{ profile }` (switches `active:` in `~/.uma/models.yaml` or lists profiles with `"list"`).
    - `swap_uma_role`: `{ role, uma }` (`uma: "reset"` restores baseline tier primaries in `~/.uma/roster.json`).
    - `set_uma_events`: `{ action }` (`on`, `off`, `toggle`, `status`, `reset` in `~/.uma/settings.json`).
 

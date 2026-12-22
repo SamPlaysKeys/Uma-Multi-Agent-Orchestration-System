@@ -1,4 +1,4 @@
-import { Agent, Plugin } from "@opencode/plugin";
+import { Agent, Model, Plugin, Provider } from "@opencode/plugin";
 import { execFile } from "node:child_process";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
@@ -26,6 +26,16 @@ import {
   resolveDataDir,
   sanitizeInlineText,
 } from "./data.js";
+import {
+  ParsedModelRef,
+  detectConfigModelConflicts,
+  getUmaModelsPath,
+  loadModelsFile,
+  resolveActiveModels,
+  seedModelsYamlIfMissing,
+  switchActiveProfileInModelsYaml,
+  writeModelToActiveProfile,
+} from "./models.js";
 
 export type { CameoCharacter, CameoData, CameoRelationship, CoreSquadRelationshipsData, SoftAlias };
 
@@ -39,6 +49,7 @@ const UMA_MODEL_AGENTS = [
   "tachyon",
   "biwa",
   "golshi",
+  "guests",
   "all",
 ] as const;
 
@@ -1356,6 +1367,7 @@ export function buildGuestPermissions(isWritable: boolean): PermissionRuleMutabl
       { action: "websearch", resource: "*", effect: "allow" },
       { action: "subagent", resource: "*", effect: "deny" },
       { action: "set_uma_model", resource: "*", effect: "deny" },
+      { action: "set_uma_profile", resource: "*", effect: "deny" },
       { action: "swap_uma_role", resource: "*", effect: "deny" },
       { action: "set_uma_events", resource: "*", effect: "deny" },
       { action: "read", resource: "*.env", effect: "ask" },
@@ -1375,6 +1387,7 @@ export function buildGuestPermissions(isWritable: boolean): PermissionRuleMutabl
     { action: "edit", resource: "*", effect: "deny" },
     { action: "subagent", resource: "*", effect: "deny" },
     { action: "set_uma_model", resource: "*", effect: "deny" },
+    { action: "set_uma_profile", resource: "*", effect: "deny" },
     { action: "swap_uma_role", resource: "*", effect: "deny" },
     { action: "set_uma_events", resource: "*", effect: "deny" },
     { action: "read", resource: "*", effect: "allow" },
@@ -1563,6 +1576,7 @@ export interface GuestAgentManagerOptions {
   cameosData?: CameoData | null;
   nicknamesData?: NicknameData | null;
   coreSquadData?: CoreSquadRelationshipsData | null;
+  getGuestModel?: () => ParsedModelRef | null;
 }
 
 const CORE_SQUAD_MENTION_TERMS: ReadonlyArray<{
@@ -1748,6 +1762,16 @@ export function createGuestAgentManager(options: GuestAgentManagerOptions = {}) 
       agent.hidden = true;
       agent.description = description;
       agent.system = system;
+      const guestModel = options.getGuestModel
+        ? options.getGuestModel()
+        : resolveActiveModels(loadModelsFile()).guestModel;
+      if (guestModel) {
+        agent.model = {
+          id: Model.ID.make(guestModel.id),
+          providerID: Provider.ID.make(guestModel.providerID),
+          ...(guestModel.variant ? { variant: Model.VariantID.make(guestModel.variant) } : {}),
+        };
+      }
       // F5: Append onto existing agent.permissions (preserving Agent.Info.default and any prior rules)
       // rather than replacing the array; verified OpenCode v2.5.1 also appends global user rules afterward.
       agent.permissions.push(...buildGuestPermissions(isWritable));
@@ -2066,8 +2090,48 @@ export default Plugin.define({
       // Hook session context before model dispatch to inject dynamic cameos or requested guest lore
       await ctx.session.hook("context", contextHandler);
 
+      try {
+        seedModelsYamlIfMissing();
+        const initialActive = resolveActiveModels(loadModelsFile());
+        const conflicts = detectConfigModelConflicts(initialActive.coreModels.keys());
+        if (conflicts.length > 0) {
+          console.warn(
+            `[opencode-uma-os] Warning: opencode.jsonc 'agents' block overrides ~/.uma/models.yaml for: ${conflicts.join(", ")}. opencode.jsonc wins; remove it or run: python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --prune-opencode-agents`,
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`[opencode-uma-os] Model profiles setup warning: ${msg}`);
+      }
+
       const guestManager = createGuestAgentManager({ cameosData, nicknamesData, coreSquadData });
       if (ctx.agent && typeof ctx.agent.transform === "function") {
+        await ctx.agent.transform((editor) => {
+          const currentModels = resolveActiveModels(loadModelsFile());
+          for (const [agentId, modelRef] of currentModels.coreModels.entries()) {
+            editor.update(agentId, (agent) => {
+              agent.model = {
+                id: Model.ID.make(modelRef.id),
+                providerID: Provider.ID.make(modelRef.providerID),
+                ...(modelRef.variant ? { variant: Model.VariantID.make(modelRef.variant) } : {}),
+              };
+            });
+          }
+          if (currentModels.guestModel) {
+            const gm = currentModels.guestModel;
+            for (const a of editor.list()) {
+              if (a.id.startsWith("guest-") || a.id.startsWith("guestw-")) {
+                editor.update(a.id, (agent) => {
+                  agent.model = {
+                    id: Model.ID.make(gm.id),
+                    providerID: Provider.ID.make(gm.providerID),
+                    ...(gm.variant ? { variant: Model.VariantID.make(gm.variant) } : {}),
+                  };
+                });
+              }
+            }
+          }
+        });
         await guestManager.registerDossierAgents(ctx.agent);
       }
 
@@ -2093,7 +2157,7 @@ export default Plugin.define({
         editor.add({
           name: "set_uma_model",
           description:
-            "Set or reset an Umamusume agent's model override in ~/.config/opencode/opencode.jsonc (use model='reset' to restore baseline defaults).",
+            "Set or reset an Umamusume agent's model override in ~/.uma/models.yaml (use model='reset' to restore baseline defaults).",
           input: {
             type: "object",
             properties: {
@@ -2126,17 +2190,107 @@ export default Plugin.define({
                 "Invalid model: expected a non-empty single-line model ID or 'reset'.",
               );
             }
-            const scriptPath = resolveSetModelScriptPath();
-            if (!scriptPath) {
-              throw new Error("Could not locate skills/model-roster/scripts/set-agent-model.py");
+
+            const isReset = model.toLowerCase() === "reset" || model.toLowerCase() === "default";
+            const targets =
+              agent === "all"
+                ? ["symboli", "tracen-lounge", "spe-chan", "super-creek", "tachyon", "biwa", "golshi"]
+                : [agent];
+
+            const transitions: Array<{ agent: string; oldModel: string | null; newModel: string | null }> = [];
+            let activeProfileName = "";
+
+            for (const target of targets) {
+              const res = writeModelToActiveProfile(target, model);
+              activeProfileName = res.activeProfile;
+              transitions.push({ agent: target, oldModel: res.oldModel, newModel: res.newModel });
             }
-            const { stdout, stderr } = await execFileAsync(
-              "python3",
-              [scriptPath, agent, model],
-              { signal: context.signal, timeout: 10_000 },
-            );
-            const output = stdout.trim() || stderr.trim() || "Updated.";
-            return { content: output };
+
+            if (ctx.agent && typeof ctx.agent.reload === "function") {
+              try {
+                await ctx.agent.reload();
+              } catch {
+                // non-fatal
+              }
+            }
+
+            const actionLabel = isReset ? "reset to default" : "updated";
+            const lines = [
+              `🍠 All set, Trainer! Squad model configuration ${actionLabel} in profile '${activeProfileName}':`,
+              ...transitions.map(
+                (t) => `  • ${t.agent.padEnd(14)}: ${t.oldModel ?? "(unset)"} -> ${t.newModel ?? "(default)"}`,
+              ),
+              `✅ Config saved: ${getUmaModelsPath()} (~Spe-chan)`,
+            ];
+            return { content: lines.join("\n") };
+          },
+        });
+
+        editor.add({
+          name: "set_uma_profile",
+          description:
+            "Switch the active model profile in ~/.uma/models.yaml or list available profiles (use profile='list' to inspect).",
+          input: {
+            type: "object",
+            properties: {
+              profile: {
+                type: "string",
+                minLength: 1,
+              },
+            },
+            required: ["profile"],
+            additionalProperties: false,
+          },
+          execute: async (input, context) => {
+            const raw = (typeof input === "object" && input !== null ? input : {}) as {
+              profile?: unknown;
+            };
+            const profile = typeof raw.profile === "string" ? raw.profile.trim() : "";
+            if (!profile || /[\r\n\0]/.test(profile)) {
+              throw new Error("Invalid profile name: expected a non-empty string or 'list'.");
+            }
+
+            seedModelsYamlIfMissing();
+            const activeData = resolveActiveModels(loadModelsFile());
+
+            if (profile.toLowerCase() === "list" || profile.toLowerCase() === "status") {
+              const lines = [
+                `📋 Umamusume Model Profiles (${getUmaModelsPath()}):`,
+                ...activeData.profiles.map(
+                  (p) => `  • ${p}${p === activeData.activeProfile ? " (active)" : ""}`,
+                ),
+                `Active profile: ${activeData.activeProfile ?? "(none)"}`,
+                `Tip: Use \`set_uma_profile\` with a profile name to switch profiles. (~Spe-chan)`,
+              ];
+              return { content: lines.join("\n") };
+            }
+
+            const switched = switchActiveProfileInModelsYaml(profile);
+
+            if (ctx.agent && typeof ctx.agent.reload === "function") {
+              try {
+                await ctx.agent.reload();
+              } catch {
+                // non-fatal
+              }
+            }
+
+            const afterActive = resolveActiveModels(loadModelsFile());
+            const lines = [
+              `🍠 All set, Trainer! Switched active model profile to '${switched.activeProfile}':`,
+              ...Array.from(afterActive.coreModels.entries()).map(
+                ([id, ref]) =>
+                  `  • ${id.padEnd(14)}: ${ref.providerID}/${ref.id}${ref.variant ? `#${ref.variant}` : ""}`,
+              ),
+              ...(afterActive.guestModel
+                ? [
+                    `  • ${"guests".padEnd(14)}: ${afterActive.guestModel.providerID}/${afterActive.guestModel.id}${afterActive.guestModel.variant ? `#${afterActive.guestModel.variant}` : ""}`,
+                  ]
+                : []),
+              `📋 Available profiles: ${switched.availableProfiles.join(", ")}`,
+              `✅ Config saved: ${getUmaModelsPath()} (~Spe-chan)`,
+            ];
+            return { content: lines.join("\n") };
           },
         });
 
