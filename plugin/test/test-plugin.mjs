@@ -1033,6 +1033,7 @@ test("H2, H3, F4, F5, F9: guest permissions enforce default-deny on read-only, b
   assert.equal(evalPermission(effectiveRo, "edit", "src/index.ts"), "deny");
   assert.equal(evalPermission(effectiveRo, "subagent", "spe-chan"), "deny");
   assert.equal(evalPermission(effectiveRo, "set_uma_model", "*"), "deny");
+  assert.equal(evalPermission(effectiveRo, "set_uma_profile", "*"), "deny");
   assert.equal(evalPermission(effectiveRo, "swap_uma_role", "*"), "deny");
   assert.equal(evalPermission(effectiveRo, "set_uma_events", "*"), "deny");
   assert.equal(evalPermission(effectiveRo, "skill", "uma-help"), "deny");
@@ -1046,6 +1047,7 @@ test("H2, H3, F4, F5, F9: guest permissions enforce default-deny on read-only, b
   assert.equal(evalPermission(effectiveRw, "skill", "uma-help"), "allow");
   assert.equal(evalPermission(effectiveRw, "subagent", "spe-chan"), "deny");
   assert.equal(evalPermission(effectiveRw, "set_uma_model", "*"), "deny");
+  assert.equal(evalPermission(effectiveRw, "set_uma_profile", "*"), "deny");
   assert.equal(evalPermission(effectiveRw, "swap_uma_role", "*"), "deny");
   assert.equal(evalPermission(effectiveRw, "set_uma_events", "*"), "deny");
   assert.equal(evalPermission(effectiveRw, "shell", "git push origin main"), "deny");
@@ -1118,7 +1120,12 @@ test("H4: loadUmaCameos drops malformed entries, coerces aliases, ignores bad we
         },
       },
     });
-    assert.deepEqual(addedTools, ["set_uma_model", "swap_uma_role", "set_uma_events"]);
+    assert.deepEqual(addedTools, [
+      "set_uma_model",
+      "set_uma_profile",
+      "swap_uma_role",
+      "set_uma_events",
+    ]);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

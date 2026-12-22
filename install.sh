@@ -186,6 +186,7 @@ opencode_dir = Path('${OPENCODE_DIR}')
 plugin_path = '${PLUGIN_DIR}'
 
 # 1. Register in opencode.jsonc / opencode.json for server-side hooks (cameo injection & guest requests)
+registered = False
 for cfg_name in ['opencode.jsonc', 'opencode.json']:
     cfg_file = opencode_dir / cfg_name
     if cfg_file.exists():
@@ -202,9 +203,19 @@ for cfg_name in ['opencode.jsonc', 'opencode.json']:
                 print(f'✓ Registered plugin in {cfg_name} under \"{key}\"')
             else:
                 print(f'✓ Plugin already registered in {cfg_name}')
+            registered = True
             break
         except Exception as e:
             print(f'⚠️ Could not update {cfg_name}: {e}')
+
+if not registered:
+    default_cfg = opencode_dir / 'opencode.jsonc'
+    data = {
+        '\$schema': 'https://opencode.ai/config.json',
+        'plugins': [plugin_path],
+    }
+    default_cfg.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+    print('✓ Created opencode.jsonc and registered plugin')
 
 # 2. Register in cli.json for TUI status bar ticker if cli.json exists
 cli_json = opencode_dir / 'cli.json'
