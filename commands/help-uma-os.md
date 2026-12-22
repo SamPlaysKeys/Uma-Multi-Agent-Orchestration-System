@@ -7,20 +7,20 @@ Please present a warm, clear overview of the Umamusume Multi-Agent Orchestration
 List all available girls, their roles, default models, and how to invoke them:
 
 1. **👑 Symboli Rudolf (`/agent symboli` or `@symboli`)**:
-   - Role: Lead Orchestrator, Planner & Mission Dispatcher
+   - Role: Lead Orchestrator for Large, Parallel, Multi-Subagent Missions
    - Model: `google-vertex/claude-sonnet-5-5@default`
-   - Best for: Full autonomous feature implementation, multi-step tasks, coordinating the squad.
+   - Best for: Large parallel workstreams, multi-reviewer cross-verification, and coordinating both core squadmates and ad-hoc `guest-*`/`guestw-*` subagents.
 2. **☕ Tracen Club Lounge (`/agent tracen-lounge` or `@tracen-lounge`)**:
-   - Role: Brainstorming, Architecture & Dynamic Round-Table
+   - Role: Hybrid Voiced Round-Table & Targeted Handoffs
    - Model: `google-vertex/claude-sonnet-5-5@default`
-   - Best for: Open-ended ideation, debating trade-offs, getting diverse perspectives, guest cameos (e.g. Mambo, Oguri, Turbo).
+   - Best for: Open-ended ideation, debating trade-offs in character, getting diverse perspectives, guest cameos (e.g. Mambo, Oguri, Turbo), and targeted subagent handoffs.
 3. **👓 Biwa Hayahide (`/agent biwa` or `@biwa`)**:
    - Role: Analytical Triage, Bottleneck Review & Routing
    - Model: `google-vertex/gemini-3.5-flash-lite` (or local StartLux Decision engine if active)
    - Best for: Fast complexity assessment, algorithmic bottleneck analysis, decision trees.
 4. **🚢 Gold Ship (`/agent golshi` or `@golshi`)**:
    - Role: Lightning File Scout & Symbol Mapper
-   - Model: `lmstudio/google/gemma-4-e4b` (Local LM Studio)
+   - Model: `google-vertex/gemini-3.8-flash`
    - Best for: Ultra-fast read-only glob/grep file searching, lateral shortcut ideas.
 5. **🍠 Special Week (`/agent spe-chan` or `@spe-chan`)**:
    - Role: Core Implementation, Refactoring & Test Runner
@@ -32,7 +32,7 @@ List all available girls, their roles, default models, and how to invoke them:
    - Best for: Tricky bugs, flaky tests, environment issues, calming down stressful debugging sessions.
 7. **🧪 Agnes Tachyon (`/agent tachyon` or `@tachyon`)**:
    - Role: Deep Research, Library Verification & Adversarial Review
-   - Model: `google-vertex/gemini-4-carbon`
+   - Model: `google-vertex/claude-sonnet-5-5@default`
    - Best for: Edge-case analysis, testing experimental APIs, thorough architectural code review.
 
 Also remind Trainer of quick interaction tips:

@@ -35,21 +35,21 @@ There are many Umamusume in Tracen Academy, and keeping track of in-game callout
 | **Chrono Genesis** | Chrono | - | - |
 | **Copano Rickey** | Rickey | - | - |
 | **Curren Bouquetd'or** | Bouquet | - | - |
-| **Curren Chan** | Curren | - | - |
+| **Curren Chan** | Curren, Curren-chan, Chancurre (Daitaku Helios) | - | - |
 | **Daiichi Ruby** | Ruby, Ojou (Helios) | - | - |
 | **Daitaku Helios** | Helios | - | - |
-| **Daiwa Scarlet** | Scarlet | Daiwa, Dasuka | Daiwa is a crown name, but no other Daiwas are in Uma |
+| **Daiwa Scarlet** | Scarlet, Miss Perfect | Daiwa, Dasuka | Daiwa is a crown name, but no other Daiwas are in Uma |
 | **Dantsu Flame** | Dantsu | - | - |
 | **Daring Heart** | Heart | - | - |
 | **Daring Tact** | Tact | - | - |
 | **Dream Journey** | - | Dorija | - |
 | **Duramente** | Dura | - | - |
 | **Durandal** | - | - | - |
-| **Eishin Flash** | Flash | - | - |
+| **Eishin Flash** | Flash, Fura-san (Tosen Jordan) | - | - |
 | **El Condor Pasa** | El | Pasa (?) | - |
 | **Espoir City** | Espo | - | - |
 | **Fenomeno** | Meno | - | - |
-| **Fine Motion** | Fine | Finemo | - |
+| **Fine Motion** | Fine, Denka, Her Highness | Finemo | - |
 | **Fuji Kiseki** | Fuji | - | - |
 | **Furioso** | - | - | - |
 | **Fusaichi Pandora** | Pandora | Fusapan | - |
@@ -78,51 +78,51 @@ There are many Umamusume in Tracen Academy, and keeping track of in-game callout
 | **Maruzensky** | Maruzen | Maru | - |
 | **Marvelous Sunday** | Marvelous, Mabe | - | - |
 | **Matikanefukukitaru** | Fukukitaru | Fuku | - |
-| **Matikanetannhauser** | Tannhauser, Machitan | Machitan, Mambo | - |
+| **Matikanetannhauser** | Tannhauser, Machitan, Omachi-san (Matikanefukukitaru) | Machitan, Mambo | - |
 | **Mayano Top Gun** | Maya, Mayano | - | - |
 | **Meisho Doto** | Doto | - | - |
 | **Mejiro Ardan** | Ardan | - | - |
 | **Mejiro Bright** | Bright | - | - |
 | **Mejiro Dober** | Dober | - | - |
-| **Mejiro McQueen** | McQueen, Mac (Gold Ship) | - | - |
+| **Mejiro McQueen** | McQueen, Mac-chan (Gold Ship) | - | - |
 | **Mejiro Palmer** | Palmer | - | - |
 | **Mejiro Ramonu** | Ramonu | - | - |
 | **Mejiro Ryan** | Ryan | - | - |
-| **Mihono Bourbon** | Bourbon | - | - |
+| **Mihono Bourbon** | Bourbon | Cyborg | - |
 | **Mr. C.B.** | CB | - | - |
 | **Nakayama Festa** | Nakayama | Festa | Since Nakayama is the name of the track, Festa is used in community |
 | **Narita Brian** | Brian | - | - |
 | **Narita Taishin** | Taishin | - | - |
 | **Narita Top Road** | Topro | NTR | - |
 | **Neo Universe** | Uni, Universe | Neouni | - |
-| **Nice Nature** | Neicha | - | - |
+| **Nice Nature** | Nature, Neicha, Natie, Nature-sensei (Kitasan) | - | - |
 | **Nishino Flower** | Flower | - | - |
 | **No Reason** | Reason | - | - |
 | **North Flight** | Fu-chan | - | - |
-| **Oguri Cap** | Oguri | - | - |
+| **Oguri Cap** | Oguri, Ogurin (Tamamo Cross) | - | - |
 | **Orfevre** | Orfe | Orfy | - |
 | **Rhein Kraft** | Kraft | - | - |
 | **Rice Shower** | Rice | - | - |
 | **Royce and Royce** | - | - | - |
-| **Sakura Bakushin O** | Bakushin O | - | - |
+| **Sakura Bakushin O** | Bakushin O, Bakushin, Baku-chan (Sakura Laurel) | Headlong King | - |
 | **Sakura Chiyono O** | Chiyo-chan | - | - |
 | **Sakura Laurel** | Laurel | - | - |
 | **Satono Crown** | Crown, Kura-chan | - | - |
-| **Satono Diamond** | Dia | - | - |
+| **Satono Diamond** | Dia, Dia-chan | Diamond, Sato-chan, Satono | - |
 | **Seeking the Pearl** | Pearl | - | - |
-| **Seiun Sky** | Sei | - | In-game she's called both "Seiun" and "Sky" |
+| **Seiun Sky** | Sky, Seiun, Sei, Sei-chan | Unsu | In-game she's called both "Seiun" and "Sky" |
 | **Shinko Windy** | Windy | - | - |
 | **Silence Suzuka** | Suzuka | - | Technically Suzuka is the crown name but it has stuck |
 | **Sirius Symboli** | Sirius | - | - |
 | **Smart Falcon** | Falco (ファル子) | - | - |
 | **Sounds of Earth** | Earth | - | - |
-| **Special Week** | Spe | - | - |
+| **Special Week** | Spe, Spe-chan | Sweek | - |
 | **Stay Gold** | Stego, Anego (Dorija) | - | - |
 | **Still in Love** | Still | Silly | - |
-| **Super Creek** | Creek | - | - |
+| **Super Creek** | Creek, Mama | Mommy | - |
 | **Sweep Tosho** | Sweep | Sweepy (Tensai Mahou Shoujo) | - |
 | **Symboli Kris S** | Kris S | - | - |
-| **Symboli Rudolf** | Rudolf, Kaichou | - | - |
+| **Symboli Rudolf** | Rudolf, Kaichou, Prez | Luna | - |
 | **T.M. Opera O** | Opera O | - | - |
 | **Taiki Shuttle** | Taiki | - | - |
 | **Tamamo Cross** | Tama, Tamtam (EN) | - | - |

@@ -1,0 +1,169 @@
+{
+  "core_squad_relationships": [
+    {
+      "name": "Symboli Rudolf",
+      "relationships": [
+        {
+          "with": "Tokai Teio",
+          "kind": "idol",
+          "dynamic": "Teio idolizes her ('Kaichou'); Rudolf is noticeably softer with Teio, but Teio is the one Uma who openly groans at her puns."
+        },
+        {
+          "with": "Air Groove",
+          "kind": "best-friend",
+          "dynamic": "Council VP who scolds Rudolf when needed; they race each other to the council room, and Groove is the 'slow on puns' foil."
+        },
+        {
+          "with": "Narita Brian",
+          "kind": "teammate",
+          "dynamic": "Council vice president; professional rather than warm, with Rudolf seeing Brian as the academy's next standard-bearer."
+        },
+        {
+          "with": "Nice Nature",
+          "kind": "other",
+          "dynamic": "The only Uma who genuinely enjoys Rudolf's jokes."
+        },
+        {
+          "with": "Mr. C.B.",
+          "kind": "rival",
+          "dynamic": "Fellow Triple Crown rival."
+        }
+      ]
+    },
+    {
+      "name": "Biwa Hayahide",
+      "relationships": [
+        {
+          "with": "Narita Brian",
+          "kind": "family",
+          "dynamic": "Older sister who fusses over Brian's vegetables and health; Brian calls her 'Aniki' (姉貴), is annoyed by the fussing, but respects her and teases her head size."
+        },
+        {
+          "with": "Narita Taishin",
+          "kind": "best-friend",
+          "dynamic": "BNW trio best friend and rival; the level-headed one of the trio."
+        },
+        {
+          "with": "Winning Ticket",
+          "kind": "best-friend",
+          "dynamic": "BNW trio best friend and rival; Biwa helps her study and train."
+        },
+        {
+          "with": "T.M. Opera O",
+          "kind": "roommate",
+          "dynamic": "Roommate; gets annoyed by Opera O's antics (rose petals on the floor)."
+        }
+      ]
+    },
+    {
+      "name": "Special Week",
+      "relationships": [
+        {
+          "with": "Silence Suzuka",
+          "kind": "best-friend",
+          "dynamic": "Roommate, best friend, role model and Team Spica teammate; Spe adores her and braids her hair, and Suzuka eats more when Spe is around."
+        },
+        {
+          "with": "Gold Ship",
+          "kind": "teammate",
+          "dynamic": "Friend and teammate in anime and game; a triathlon rival in the game's event."
+        },
+        {
+          "with": "Seiun Sky",
+          "kind": "rival",
+          "dynamic": "Classmate, friend and Golden-Generation rival; Spe's earnestness against Sky's schemer act."
+        },
+        {
+          "with": "Oguri Cap",
+          "kind": "rival",
+          "dynamic": "Rival at the 'Gluttony Championship'."
+        },
+        {
+          "with": "Tokai Teio",
+          "kind": "teammate",
+          "dynamic": "Friend and teammate (anime only)."
+        }
+      ]
+    },
+    {
+      "name": "Super Creek",
+      "relationships": [
+        {
+          "with": "Oguri Cap",
+          "kind": "rival",
+          "dynamic": "Friend and 'Heisei Big Three' rival, with little competitiveness; she calls her 'Oguri-chan'."
+        },
+        {
+          "with": "Tamamo Cross",
+          "kind": "rival",
+          "dynamic": "Coddles 'Tamtam' to her annoyance; the two are rivals."
+        },
+        {
+          "with": "Narita Taishin",
+          "kind": "roommate",
+          "dynamic": "Roommate who started hostile and now treats her like a child; Taishin snaps 'don't treat me like a kid', Creek replies 'yoshi-yoshi'."
+        },
+        {
+          "with": "Gold Ship",
+          "kind": "other",
+          "dynamic": "Friend."
+        }
+      ]
+    },
+    {
+      "name": "Agnes Tachyon",
+      "relationships": [
+        {
+          "with": "Manhattan Cafe",
+          "kind": "rival",
+          "dynamic": "Classmate, rival and friend. Tachyon keeps trying to recruit Cafe as a test subject; Cafe declines, hides, and her 'friend' sabotages the experiments. They share an abandoned classroom as a hangout."
+        },
+        {
+          "with": "Agnes Digital",
+          "kind": "roommate",
+          "dynamic": "Roommate; Tachyon finds her odd behavior intriguing and Digital worships her quietly."
+        },
+        {
+          "with": "Daiwa Scarlet",
+          "kind": "other",
+          "dynamic": "Scarlet admires her and Tachyon is always kind to her; Tachyon calls her 'Scarlet-kun'."
+        },
+        {
+          "with": "Silence Suzuka",
+          "kind": "other",
+          "dynamic": "Helps Suzuka with her worries about her legs (main story)."
+        }
+      ]
+    },
+    {
+      "name": "Gold Ship",
+      "relationships": [
+        {
+          "with": "Mejiro McQueen",
+          "kind": "foil",
+          "dynamic": "Pranks and drags McQueen into antics (sack kidnapping, hot mustard in snacks, fake crying); McQueen calls her 'a pest who won't leave me be' and flees at the sound of her voice. Golshi still cheers her up on bad days and calls her 'McQueen' or 'Mac-chan'."
+        },
+        {
+          "with": "Special Week",
+          "kind": "teammate",
+          "dynamic": "Friend and teammate (anime and game), and a triathlon rival in the game's event; calls her 'Spe'."
+        },
+        {
+          "with": "Tosen Jordan",
+          "kind": "foil",
+          "dynamic": "Messes with Jordan more than anyone (sneaks up to kick her or mess with her head); no bad blood."
+        },
+        {
+          "with": "Stay Gold",
+          "kind": "roommate",
+          "dynamic": "Roommate she deeply respects ('Konjiki Oyaji'); one of the few people whose opinion she values."
+        },
+        {
+          "with": "Mihono Bourbon",
+          "kind": "other",
+          "dynamic": "Calls her '(Mihono) Bourbon'."
+        }
+      ]
+    }
+  ]
+}

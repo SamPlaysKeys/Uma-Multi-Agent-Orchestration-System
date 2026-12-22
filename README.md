@@ -15,16 +15,16 @@
 
 ---
 
-Welcome to **Tracen Academy**, Trainer! **UMA OS** brings together seven specialized OpenCode agents, a capability-tiered model configurator (`uma-config.yaml`), live model & local decision-server discovery (`model-roster`), and a native OpenCode V2 plugin (`opencode-uma-os`) with dynamic campus cameos and a live Solid JSX TUI ticker.
+Welcome to **Tracen Academy**, Trainer! **UMA OS** brings together seven core OpenCode agents, **50 pre-registered hidden guest agents** (`guest-*` / `guestw-*` from 25 cameo dossiers plus lazy on-demand registration for any other Umamusume), a capability-tiered model configurator (`uma-config.yaml`), live model & local decision-server discovery (`model-roster`), and a native OpenCode V2 plugin (`opencode-uma-os`) with multi-character cameo & relationship injection, `subagent` hook routing, and a live Solid JSX TUI ticker.
 
 Instead of a dry reference manual, each member of the squad is here to walk you through her own corner of the track:
 
-- 👑 **[President Symboli Rudolf](#-president-symboli-rudolf--vision-architecture--lounge-dynamics)** — Welcome, System Vision, Architecture, Roster & Tracen Lounge Dynamics
+- 👑 **[President Symboli Rudolf](#-president-symboli-rudolf--vision-architecture--lounge-dynamics)** — Welcome, System Vision, Architecture, Roster, Symboli vs. Lounge, Guest Umas & Relationship Graphs
 - 🍠 **[Special Week](#-special-week--quickstart-installation--everyday-commands)** — Prerequisites, Installation, Slash Commands & Working with Implementers
 - 👓 **[Biwa Hayahide](#-biwa-hayahide--capability-tiers-configurator--model-discovery)** — Capability Tiers, `configure.py`, `/uma-model` & `model-roster` Triage
-- 🧪 **[Agnes Tachyon](#-agnes-tachyon--native-plugin-architecture-opencode-uma-os)** — Native Plugin, TUI Status Ticker, Context Hooks, Memoization & Sanitation
-- 🍵 **[Super Creek](#-super-creek--safe-operation-delegation--caretaker-debugging)** — Safety Guardrails, Delegation Protocols, Resilience & Caretaker Debugging
-- 🚢 **[Gold Ship](#-gold-ship--campus-cameos-nicknames--easter-eggs)** — 129-Uma Nickname Engine, Cameo Dossiers, Activities & Yakisoba Quotes
+- 🧪 **[Agnes Tachyon](#-agnes-tachyon--native-plugin-architecture-opencode-uma-os)** — Native Plugin, TUI Status Ticker, Multi-Match Context Hooks, Hidden Guest Registration & Sanitation
+- 🍵 **[Super Creek](#-super-creek--safe-operation-delegation--caretaker-debugging)** — Safety Guardrails, Delegation & Guest Permission Tiers, Multi-Workstream Reporting & Caretaker Debugging
+- 🚢 **[Gold Ship](#-gold-ship--campus-cameos-nicknames--easter-eggs)** — 129-Uma Nickname Engine (337 Aliases), 25 Cameo Dossiers, Core Squad Relationships & Yakisoba Quotes
 
 ---
 
@@ -34,59 +34,143 @@ Instead of a dry reference manual, each member of the squad is here to walk you 
 
 ### 🎯 System Vision
 
-UMA OS decouples **who an agent is** (her persona, permissions, and engineering discipline in `agents/*.md`) from **which LLM powers her** (`uma-config.yaml` + local overrides in `~/.config/opencode/opencode.jsonc`). You can dispatch autonomous multi-step missions through **Symboli Rudolf**, workshop open-ended ideas in the **Tracen Club Lounge**, or pair 1-on-1 with any specialist—across cloud providers, Tailscale Aperture, or local inference engines like LM Studio and Ollama.
+UMA OS decouples **who an agent is** (her persona, permissions, and engineering discipline in `agents/*.md`) from **which LLM powers her** (`uma-config.yaml` + local overrides in `~/.config/opencode/opencode.jsonc`). You can dispatch large parallel missions through **Symboli Rudolf** ("pull out the big guns"), workshop ideas and run targeted handoffs in the **Tracen Club Lounge**, or pair 1-on-1 with any specialist—across cloud providers, Tailscale Aperture, or local inference engines like LM Studio and Ollama.
 
 ### 🏛️ System Architecture
 
 ```mermaid
 flowchart TD
-    Trainer(["🧑‍🏫 Trainer"]) -->|Autonomous Dispatch| Rudolf["👑 Symboli Rudolf<br/>Lead Orchestrator · Primary"]
-    Trainer -->|Brainstorming & Banter| Lounge["☕ Tracen Club Lounge<br/>Round-Table Chat · Primary"]
-    Trainer -->|1-on-1 Solo Pairing| Solo["🎯 Any Specialist Agent<br/>mode: all"]
+    Trainer(["🧑‍🏫 Trainer"]) -->|Big Guns Multi-Agent| Rudolf["👑 Symboli Rudolf<br/>Lead Orchestrator · Primary · edit: deny"]
+    Trainer -->|Hybrid Round-Table| Lounge["☕ Tracen Club Lounge<br/>Single-Session Chat · Primary · no shell/edit"]
+    Trainer -->|1-on-1 Pairing| Solo["🎯 Solo Specialist<br/>mode: all · 0% ambient cameos"]
 
-    subgraph Squad["Core Specialists (Subagents & Standalone)"]
-        Biwa["👓 Biwa Hayahide<br/>Analytical Triage · fast_triage"]
+    subgraph Squad["Core Squad Specialists"]
+        direction LR
+        Biwa["👓 Biwa Hayahide<br/>Triage · fast_triage"]
         Golshi["🚢 Gold Ship<br/>Read-Only Scout · scout"]
-        SpeChan["🍠 Special Week<br/>Implementer & Tests · workhorse"]
-        Creek["🍵 Super Creek<br/>Debugger & Caretaker · debugger"]
+        SpeChan["🍠 Special Week<br/>Implementer · workhorse"]
+        Creek["🍵 Super Creek<br/>Debugger & Report · debugger"]
         Tachyon["🧪 Agnes Tachyon<br/>Research & Review · researcher"]
     end
 
-    Rudolf -->|subagent| Biwa
-    Rudolf -->|subagent| Golshi
-    Rudolf -->|subagent| SpeChan
-    Rudolf -->|subagent| Creek
-    Rudolf -->|subagent| Tachyon
+    Guests["🎀 Hidden Guest Agents<br/>guest-* read-only · guestw-* edit & shell"]
 
-    Plugin["🔌 opencode-uma-os Plugin<br/>Context Hooks · TUI Ticker · set_uma_model"] -.->|Cameos & Guest Lore| Lounge
-    Plugin -.->|Cameos & Tool| Rudolf
-    Config["⚙️ uma-config.yaml + configure.py<br/>~/.config/opencode/opencode.jsonc"] -.->|Model Overrides| Squad
-    Config -.->|Model Overrides| Rudolf
-    Lounge -->|Cameo / Drop-in| GuestUma["🎀 Guest Uma<br/>129-Uma Nickname Engine + WebSearch"]
-    Lounge -->|Optional Subagent Dispatch| SpeChan
-    Lounge -->|Optional Subagent Dispatch| Creek
+    Rudolf -->|parallel subagent| Squad
+    Rudolf -->|parallel subagent| Guests
+    Lounge -->|Task Handoff Only| Squad
+    Lounge -->|Task Handoff Only| Guests
+
+    Data["📚 data/ JSON Sources<br/>25 Cameos · 337 Aliases · Core Squad Rels"] -->|Loads at Startup| Plugin["🔌 opencode-uma-os Plugin<br/>Context Hook · 50 Guest Agents · subagent Hook"]
+    Plugin -.->|Cameos & Campus Events| Rudolf
+    Plugin -.->|Cameos & Campus Events| Lounge
+    Plugin -.->|Dossier Prompts + Lazy Registration| Guests
+    Plugin -.->|execute.before Alias & Rel Hook| Guests
+
+    Config["⚙️ uma-config.yaml + configure.py<br/>~/.config/opencode/opencode.jsonc"] -.->|Model Overrides| Rudolf
+    Config -.->|Model Overrides| Lounge
+    Config -.->|Model Overrides| Squad
 ```
 
 ### 🏇 The Roster
 
 | Agent | Mode | Capability Tier | Aperture Preset / Vertex Baseline | Role & Specialty | Character Trait / Voice |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **👑 `symboli`** | `primary` | `orchestrator` | `aperture-.../claude-sonnet-5.5`<br/>*(baseline: `google-vertex/claude-sonnet-5-5@default`)* | Lead Orchestrator, Planner & Mission Dispatcher | Dignified Student Council President ("The Emperor"), strategic clarity, dry puns. |
-| **☕ `tracen-lounge`** | `primary` | `orchestrator` | `aperture-.../claude-sonnet-5.5`<br/>*(baseline: `google-vertex/claude-sonnet-5-5@default`)* | Ideation, Architecture & Round-Table Chat | Dynamic clubroom with all 6 core Umas debating trade-offs, plus campus drop-ins. |
+| **👑 `symboli`** | `primary` | `orchestrator` | `aperture-.../claude-sonnet-5.5`<br/>*(baseline: `google-vertex/claude-sonnet-5-5@default`)* | "Big Guns" Parallel Multi-Agent Orchestrator (`edit: deny`, restricted read-only `shell`) | Student Council President ("The Emperor"); runs `<~3` lookups inline, fans out to squad & `guest-*`/`guestw-*`, requires Creek's `Report` table for 2+ workstreams, never voices guests/squad. |
+| **☕ `tracen-lounge`** | `primary` | `orchestrator` | `aperture-.../claude-sonnet-5.5`<br/>*(baseline: `google-vertex/claude-sonnet-5-5@default`)* | Hybrid Ventriloquist Round-Table & Targeted Task Handoff (`no shell/edit`) | Interactive clubroom with 6 core Umas + random drop-ins in Open Room, strict `subagent` dispatch in Task Handoff, and Lounge-voiced Creek `Report` table. |
 | **👓 `biwa`** | `all` | `fast_triage` | `aperture-.../claude-haiku-5.5`<br/>*(baseline: `google-vertex/gemini-3.5-flash-lite`)* | Analytical Triage, Risk & Go/No-Go Routing | Hyper-analytical strategist; allergic to guesswork *(sensitive about head size)*. |
-| **🚢 `golshi`** | `all` | `scout` | `aperture-.../deepseek-v4.1-flash`<br/>*(baseline: `google-vertex/gemini-3.5-flash-lite`)* | Lightning Read-Only File Scout (`glob`, `grep`, `read`) | Chaotic, high-speed recon runner with lateral shortcuts and yakisoba energy. |
+| **🚢 `golshi`** | `all` | `scout` | `aperture-.../deepseek-v4.1-flash`<br/>*(baseline: `google-vertex/gemini-3.8-flash`)* | Lightning Read-Only File Scout (`glob`, `grep`, `read`) | Chaotic, high-speed recon runner; strict evidence rules (`path:line` required, uncited = `UNVERIFIED`). |
 | **🍠 `spe-chan`** | `all` | `workhorse` | `aperture-.../mistral-large-4`<br/>*(baseline: `google-vertex/gemini-4-hydrogen`)* | Core Implementation, Refactoring & Test Runner | Earnest workhorse with full edit/shell access; gives 110% on every stretch. |
-| **🍵 `super-creek`** | `all` | `debugger` | `aperture-.../gemini-3.8-flash`<br/>*(baseline: `google-vertex/claude-sonnet-5-5@default`)* | Root-Cause Debugger, Flaky Tests & Caretaker | Gentle, infinitely patient troubleshooter; surgical fixes without burnout. |
+| **🍵 `super-creek`** | `all` | `debugger` | `aperture-.../gemini-3.8-flash`<br/>*(baseline: `google-vertex/claude-sonnet-5-5@default`)* | Root-Cause Debugger, Flaky Tests & Multi-Workstream Report Writer | Gentle, infinitely patient troubleshooter; surgical fixes and structured `Report` synthesis. |
 | **🧪 `tachyon`** | `all` | `researcher` | `aperture-.../glm-5.3`<br/>*(baseline: `google-vertex/claude-sonnet-5-5@default`)* | Deep Research, API Verification & Adversarial Review | Uncompromising mad scientist; strict read-only reviewer hunting edge cases. |
+
+### ⚖️ Symboli vs. Tracen Lounge: Which Do I Use?
+
+| Dimension | 👑 `symboli` ("Pull Out the Big Guns") | ☕ `tracen-lounge` (Hybrid Clubroom) |
+| :--- | :--- | :--- |
+| **Best For** | Large, parallel, many-subagent engineering missions, cross-verification & multi-reviewer audits | Brainstorming, trade-off debates, exploratory questions & selective targeted handoffs |
+| **Tools & Permissions** | `edit: deny`; `read`/`glob`/`grep`/`webfetch`/`websearch`/`skill: allow`; `shell` (`*`: `ask` fallback) restricted to exact read-only `git status`/`diff`/`log`/`show`, `ls`/`pwd`/`which`, `lms`, 5 `opencode api get` endpoints & 2 `model-roster` scripts (uses `read`/`grep`/`glob` to search); `subagent` for 5 core + `guest-*`/`guestw-*` | `edit: deny`; `shell: deny`; `read`/`glob`/`grep`/`websearch`/`webfetch`/`subagent: allow` |
+| **Who Does the Work** | `<~3` lookups inline; broader work fanned out in parallel to core squad & `guest-*`/`guestw-*` | **Open Room**: conversational banter & read-only checks. **Task Handoff**: strictly assigned Umas via real `subagent` runs |
+| **Voicing Squad & Guests** | **Never** voices squadmates or guests; every girl runs as a real `subagent` | Voices the 6 core Umas & cameos in clubroom dialogue; still uses real `subagent`s for assigned task work |
+| **2+ Workstream Reporting** | Dispatches a real `super-creek` subagent to produce the `Report` table + 3-line `Gaps/conflicts`, then adds Rudolf's synthesis | Voices **Creek** directly to present the `Report` table, followed by **Rudolf**'s executive summary |
+| **Ambient Cameo Rate** | `8%` plugin context hook probability | `25%` plugin context hook probability *(~15–20% drop-in pacing in prompt)* |
+
+### 🤝 Who Works With Whom (Canonical Relationships)
+
+Both `data/uma_cameos.json` (25 dossiers) and `data/core_squad_relationships.json` (6 core squad members) encode canonical Tracen dynamics. When related Umas are matched together or dispatched on overlapping tasks, the plugin injects their relationship context so friendly rivalries sharpen scrutiny and banter:
+
+```mermaid
+flowchart LR
+    Scarlet["🎀 Daiwa Scarlet"] <-->|rival-roommates| Vodka["🎀 Vodka"]
+    McQueen["🎀 Mejiro McQueen"] <-->|foil · Mac-chan| Golshi["🚢 Gold Ship"]
+    Teio["🎀 Tokai Teio"] <-->|friendly rivals| McQueen
+    Teio <-->|idol · Kaichou| Rudolf["👑 Symboli Rudolf"]
+    Rice["🎀 Rice Shower"] <-->|admired hero & rival| Bourbon["🎀 Mihono Bourbon"]
+    Cafe["🎀 Manhattan Cafe"] <-->|observer & mad researcher| Tachyon["🧪 Agnes Tachyon"]
+    Biwa["👓 Biwa Hayahide"] <-->|sisters| Brian["🎀 Narita Brian"]
+    Spe["🍠 Special Week"] <-->|roommates & best friends| Suzuka["🎀 Silence Suzuka"]
+```
+
+### 🔀 Multi-Workstream Orchestration Flow (`symboli`)
+
+For missions spanning two or more independent workstreams, Symboli fans out core specialists and guest Umas in parallel, enforces `path:line` evidence discipline, dispatches a real `super-creek` subagent to compile the `Report` table, and concludes with her own executive synthesis:
+
+```mermaid
+sequenceDiagram
+    participant T as 🧑‍🏫 Trainer
+    participant R as 👑 Symboli Rudolf
+    participant G as 🚢 Golshi
+    participant S as 🎀 Daiwa Scarlet
+    participant V as 🎀 Vodka
+    participant Ta as 🧪 Agnes Tachyon
+    participant C as 🍵 Super Creek
+
+    T->>R: Multi-workstream mission
+    par Parallel Subagent Fan-Out
+        R->>G: subagent golshi - repo recon
+    and
+        R->>S: subagent guest-daiwa-scarlet - review A
+    and
+        R->>V: subagent guest-vodka - review B
+    and
+        R->>Ta: subagent tachyon - security & API audit
+    end
+    G-->>R: Observed path:line findings
+    S-->>R: Review A findings
+    V-->>R: Review B findings
+    Ta-->>R: Security & API findings
+    R->>C: subagent super-creek - build Report table
+    C-->>R: Report table + 3-line Gaps/conflicts
+    R-->>T: Executive synthesis, decisions & next steps
+```
+
+### 🎀 Guest Umas (`guest-*` & `guestw-*`)
+
+Need a specialist outside the core six—like **Daiwa Scarlet**, **Vodka**, **Mejiro McQueen**, **Tokai Teio**, or even an Umamusume not yet in the 25 cameo dossiers? Both `symboli` and `tracen-lounge` can dispatch ad-hoc guest subagents in two permission tiers:
+
+- **`guest-<slug>` (Read-Only Default)**: For code review, research, and scouting (e.g., `guest-daiwa-scarlet`, `guest-vodka`, `guest-mejiro-mcqueen`). Starts from a deny-all base (`*`: `deny`) and explicitly allows only `read`, `glob`, `grep`, `webfetch`, `websearch`, `external_directory`, and exact `git status` / `git diff` / `git log` (no wildcards, no `set_uma_model`/`swap_uma_role`/`set_uma_events`, no `skill`s, and no MCP tools), while keeping `.env` `ask` prompts on `read` (`.env.example` allowed). *(`webfetch`/`websearch` + `read` remains an accepted exfiltration risk for read-only guests so they can verify unfamiliar lore; see [`BACKLOG.md`](./BACKLOG.md).)*
+- **`guestw-<slug>` (Writable Implementer)**: Used **only** when a guest must edit files or run shell commands (e.g., `guestw-tokai-teio`). Uses a broad allow base (`*`: `allow` covering `edit`, `shell`, `read`, `glob`, `grep`, `webfetch`, `websearch`) while explicitly denying `subagent` and the plugin config tools (`set_uma_model`, `swap_uma_role`, `set_uma_events`), and keeping `.env` `ask` guards on `read`.
+- **Alias & Unknown Character Resolution**: Calling `guest-dasuka` resolves automatically to `guest-daiwa-scarlet` via the `execute.before` `subagent` hook, and unknown characters (e.g., `guest-air-shakur`) are lazily registered (up to a 25-agent cap for unknown slugs; known roster/squad slugs are excluded) with a generic Tracen persona prompt and `websearch` verification rules.
+- **Known TUI Display Limitation**: While a guest subagent is running, the in-flight tool card and subagents tab still display the raw agent ID (e.g., `Guest-Daiwa-Scarlet`); once finished, the completion row uses the relabelled character name (`Daiwa Scarlet finished`).
 
 ### ☕ Tracen Club Lounge Dynamics
 
-In `agents/tracen-lounge.md`, the clubroom is tuned to feel like an authentic, lively conversation rather than a rigid checklist:
+In `agents/tracen-lounge.md`, the clubroom separates casual group dialogue from delegated execution while keeping the room lively:
 
-- **Natural Selective Participation**: Instead of forcing all six girls to chime in on every turn, 2 to 4 squadmates jump in naturally where their expertise fits. Rudolf participates as a peer conversationalist and only steps in with an executive summary when Trainer asks or when a debate gets tangled.
-- **Anti-Repetition & First-Person Initiative**: The Lounge explicitly steers away from repetitive *"Let's check..."* / *"Let's do..."* collective openers. Each Uma takes ownership in her own voice—Spe-chan rolling up her sleeves, Tachyon dissecting schemas, Biwa calculating complexity, Creek inspecting logs, and Golshi diving straight into files.
-- **Peer Handoffs & Continuity**: When one squadmate builds on another's finding, she acknowledges her teammate organically before taking the next step (for example, Spe-chan picking up Biwa's triage or Creek calling on Golshi for fast recon).
-- **Leading Bold Speaker Tags**: Every turn—including any pre-tool or between-tool narration—starts with a bold leading speaker tag (`**👑 Rudolf:**`, `**👓 Biwa:**`, `**🍠 Spe-chan:**`, `**🍵 Creek:**`, `**🧪 Tachyon:**`, `**🚢 Golshi:**`). Visiting guest Umas use `**🎀 Name:**` by default, or their dossier's custom emoji when provided by `<campus-cameo>` (such as `**🌸 Urara:**`).
+```mermaid
+flowchart LR
+    T(["🧑‍🏫 Trainer"]) --> Mode{Open Room or Task Handoff?}
+    Mode -->|Chat, Brainstorming & Mentions| Open["☕ Open Room<br/>2-4 cast banter · ~25% ambient drop-in<br/>Anyone in room may chime in"]
+    Mode -->|Inspect, Review, Build| Handoff["🎯 Task Handoff<br/>Strictly assigned Umas run subagents<br/>Ambient banter stays on margins"]
+    Handoff -->|1 stream| Relay["👑 Rudolf relays & summarizes"]
+    Handoff -->|2+ workstreams| Report["🍵 Lounge voices Creek Report table<br/>+ 👑 Rudolf executive summary"]
+```
+
+- **Open Room vs. Task Handoff**:
+  - **Open Room (Chat, Brainstorming & Mentions)**: A varying cast of 2 to 4 squadmates chimes in naturally alongside random campus drop-ins (~15–20% prompt pacing; `25%` ambient probability in the plugin hook). Even when Trainer addresses a specific girl in conversation, others can tease or riff around the topic.
+  - **Task Handoff (Assigned Work)**: When Trainer assigns concrete inspection, review, research, or coding work, **only the assigned Uma(s)** perform and verify that work via real `subagent` runs (`spe-chan`, `golshi`, `guest-<slug>`, `guestw-<slug>`, etc.). Other Umas may offer brief ambient banter on the margins without claiming tool output or phantom `shell`/`edit` powers (`tracen-lounge` itself denies `shell` and `edit`).
+  - **Multi-Workstream Reporting**: When 2+ workstreams return, the Lounge voices **Creek** directly to present the `Report` table (`Uma | Workstream | What she did | Key findings | Status/Confidence`), followed by **Rudolf**'s concise executive summary.
+- **Anti-Repetition & First-Person Initiative**: Steers clear of repetitive *"Let's check..."* / *"Let's do..."* collective openers. Each Uma takes ownership in her own voice—and acknowledges teammates organically when building on their findings.
+- **Leading Bold Speaker Tags**: Every turn—including any pre-tool or between-tool narration—starts with a bold leading speaker tag (`**👑 Rudolf:**`, `**👓 Biwa:**`, `**🍠 Spe-chan:**`, `**🍵 Creek:**`, `**🧪 Tachyon:**`, `**🚢 Golshi:**`). Visiting guest Umas strictly use their dossier's `mononym` (`**🎀 Scarlet:**` for Daiwa Scarlet, or custom emojis like `**🌸 Urara:**`).
 
 ---
 
@@ -159,10 +243,12 @@ Once installed, start OpenCode and jump right in:
   /agent biwa          # Complexity triage & routing decisions
   /agent golshi        # Lightning-fast read-only file scouting
   ```
-- **Switch Agent Models Without Leaving Your Session**:
+- **Switch Agent Models, Swap Tier Alternates & Toggle Campus Events**:
   ```text
   /uma-model                    # Show current roster models & defaults
   /uma-model spe-chan reset     # Restore Spe-chan's baseline model
+  /uma-swap workhorse mambo     # Swap an alternate Uma into a tier role
+  /uma-events toggle            # Toggle realtime time-of-day campus events
   ```
 
 ### 🛠️ How to Work with Implementers
@@ -220,13 +306,16 @@ Need to swap a squadmate's model mid-workflow? You have two equivalent ways—bo
    ```text
    /uma-model                                              # Inspect all 7 agents & defaults
    /uma-model spe-chan                                     # Inspect Spe-chan's current & baseline model
-   /uma-model golshi lmstudio/google/gemma-4-e4b           # Override Gold Ship to a local model
+   /uma-model golshi opencode/nemotron-3.5-lightning-free  # Override Gold Ship to another cloud flash model
    /uma-model all anthropic/claude-3-7-sonnet              # Switch the entire squad at once
    /uma-model spe-chan reset                               # Restore baseline default
    ```
    Supports convenient aliases: `rudolf` → `symboli`, `lounge` → `tracen-lounge`, `spe` → `spe-chan`, `creek` → `super-creek`, and `gship` / `goldship` → `golshi`.
-2. **Native Plugin Tool (`set_uma_model`)**:
-   Agents can also invoke the `set_uma_model` tool exposed by `opencode-uma-os` (`{ agent, model }`, where `model: "reset"` restores baseline defaults). OpenCode picks up updated overrides on your next new chat or `/reload`.
+2. **Native Plugin Tools (`set_uma_model`, `swap_uma_role`, `set_uma_events`)**:
+   Agents can also invoke the native tools exposed by `opencode-uma-os`:
+   - `set_uma_model`: `{ agent, model }` (`model: "reset"` restores baseline defaults). OpenCode picks up updated overrides on your next new chat or `/reload`.
+   - `swap_uma_role`: `{ role, uma }` (`uma: "reset"` restores baseline tier primaries in `~/.uma/roster.json`).
+   - `set_uma_events`: `{ action }` (`on`, `off`, `toggle`, `status`, `reset` in `~/.uma/settings.json`).
 
 ### 🔍 Model Discovery & Local LM Studio Triage (`skills/model-roster`)
 
@@ -243,38 +332,57 @@ Before dispatching subagents—especially local models—check live availability
 
 > *"Kuku... fascinating, isn't it, Trainer-kun? Prompts alone are static prose, whereas a native OpenCode V2 plugin lets us instrument the live session lifecycle, inject deterministic context, and render state directly into the terminal UI!"*
 
-Located under `plugin/`, `opencode-uma-os` exposes two TypeScript entrypoints (`plugin/src/index.ts` for server hooks + tools, and `plugin/src/tui.tsx` for the OpenTUI Solid JSX layer).
+Located under `plugin/`, `opencode-uma-os` exposes two TypeScript entrypoints (`plugin/src/index.ts` for server hooks + tools + guest agent management, and `plugin/src/tui.tsx` for the OpenTUI Solid JSX layer).
 
 ### 🖥️ Solid JSX TUI Status Ticker (`plugin/src/tui.tsx`)
 
 Using `@opencode/plugin/tui` and `@opentui/solid`, the TUI plugin registers two clean footer slots:
 
 - **`home.footer.status`**: Displays a calm `[ 🐎 Tracen Squad Ready ]` status badge on the home screen.
-- **`prompt.footer.status`**: Runs a 25-second `createSignal` ticker pulling weighted random campus remarks from `data/campus-activities.json` via `pickWeightedActivity()`—explicitly preventing back-to-back repeats and falling back cleanly to `FALLBACK_CAMPUS_ACTIVITIES` in `plugin/src/banner.ts` if data files are absent.
+- **`prompt.footer.status`**: Runs a 25-second `createSignal` ticker pulling weighted random campus remarks from `data/campus-activities.json` via `pickWeightedActivity()` (selecting the active time-of-day event pool `night_owl`, `afternoon_tea`, or `morning_run` when enabled, or falling back to `default`)—explicitly preventing back-to-back repeats and falling back cleanly to `FALLBACK_CAMPUS_ACTIVITIES` in `plugin/src/banner.ts` if data files are absent.
 
 ### 🪝 Pre-Prompt Session Context Hooks (`ctx.session.hook("context", ...)`)
 
-Before model dispatch, `createContextHandler()` inspects the active agent and latest user message to inject subtle `<campus-cameo>` dossiers or `<guest-request>` reminders into `event.system`:
+Before model dispatch, `createContextHandler()` inspects the active agent and latest user message to inject `<campus-event>`, `<campus-cameo>`, and `<guest-request>` blocks into `event.system`:
 
+- **Guest Subagent Guard**: Immediately returns early when `agentId` starts with `guest-` or `guestw-`, skipping both `<campus-event>` and cameo injection inside guest subagent sessions so guest runs stay tightly focused.
 - **Probability Tuning by Session Mode**:
   - `tracen-lounge`: `25%` ambient cameo chance for lively clubroom energy.
   - `symboli` / non-solo sessions: `8%` ambient cameo chance.
   - Solo 1-on-1 pairings (`spe-chan`, `tachyon`, `super-creek`, `biwa`, `golshi`): `0%` ambient noise—cameos only trigger when Trainer explicitly names or invokes an Uma.
-- **Three-Tier Resolution Pipeline**:
-  1. **Tier 1 (Hard Match)**: Longest-span match across `uma_cameos.json` (`name`, `mononym`, `aliases`) and `uma_nicknames.json` (`alias_to_canonical`), resolving full cameo dossiers or `<guest-request>` lookup prompts.
-  2. **Tier 2 (Soft Aliases)**: Triggered only when no hard match hits—probabilistically spawns a "Mistaken Appearance" cameo (e.g., an Uma poking her head in thinking someone called her, then stepping right back out).
-  3. **Tier 3 (Ambient Drop-In)**: Weighted random cameo excluding the previous session cameo (`lastCameoBySession`) so the same student never drops in twice in a row.
+- **Reference-Only Blocks & Self-Mention Suppression**:
+  - **Only `tracen-lounge`** receives voiced `<campus-cameo>` (`Guideline:` / `Attribution:` / `Mistaken Appearance:`) and voiced `<guest-request>` blocks.
+  - `symboli` and all 5 core squad agents (`biwa`, `golshi`, `spe-chan`, `super-creek`, `tachyon`) receive **reference-only** `<campus-cameo>` and `<guest-request ... mode="reference-only">` blocks instructing them **not** to voice the guest and to dispatch `guest-<slug>` (or `guestw-<slug>`) via `subagent` if she is needed for work.
+  - **Self-Mention Suppression**: Suppresses `<guest-request>` injection for the active agent's own canonical name (e.g., mentioning `Tachyon` in a solo `tachyon` session).
+- **Three-Tier Multi-Match Resolution Pipeline**:
+  1. **Tier 1 (Multi-Match Hard Resolution)**: Collects **all** matched names and aliases across `uma_cameos.json` (`name`, `mononym`, `aliases`) and `uma_nicknames.json` (`alias_to_canonical`), **sorted by first appearance in the message** (with ties broken by span length, priority, and name). Injects up to **`MAX_HARD_CAMEOS = 4`** `<campus-cameo>` dossiers—appending an `Also mentioned: ...` line on the last cameo block when additional matches are capped—and up to **`MAX_HARD_GUEST_REQUESTS = 4`** `<guest-request>` blocks.
+  2. **Relationship Injection**: Loads both `data/uma_cameos.json` and `data/core_squad_relationships.json`. When 2+ characters match (`isMultiCharacterScene`), each `<campus-cameo>` receives `Relationships:` lines between the matched pairs plus a `Relationship Guideline`; for a single cameo, it receives up to **2** relationship lines (`slice(0, 2)`).
+  3. **Tier 2 (Soft Aliases)**: Triggered only when no hard match hits—probabilistically spawns a "Mistaken Appearance" cameo (e.g., Agnes Digital blinking at the plain word `digital`, then stepping right back out).
+  4. **Tier 3 (Ambient Drop-In)**: Weighted random cameo excluding the previous session cameo (`lastCameoBySession`) so the same student never drops in twice in a row.
+
+### 🎭 Hidden Guest Agent Registration & `subagent` Tool Hook
+
+At startup, `createGuestAgentManager()` reads `uma_cameos.json`, `uma_nicknames.json`, and `core_squad_relationships.json` to power ad-hoc guest subagents:
+
+- **50 Pre-Registered Hidden Agents**: Calls `ctx.agent.transform()` to register `guest-<slug>` (read-only) and `guestw-<slug>` (writable) for all **25** cameo dossiers (`hidden: true`, `mode: "subagent"`), setting `agent.name` to the character's canonical name (e.g., `Daiwa Scarlet`) so the TUI completion row reads `Daiwa Scarlet finished`. *(Known limitation: while the subagent is still running, the in-flight tool card and subagents tab show the agent ID such as `Guest-Daiwa-Scarlet`; only the `finished` row displays the relabelled name.)*
+- **`execute.before` Hook on `subagent`**: Hooks `ctx.tool.hook("execute.before")` (skipping continuations where `input.sessionID` is set) to:
+  1. **Resolve Aliases**: Canonicalizes slugs via `slugToCanonical` (e.g., `guest-dasuka` → `guest-daiwa-scarlet`).
+  2. **Lazily Register Unknown Characters (25-Agent Cap)**: Calls `ensureRegistered()` for characters outside `uma_cameos.json`, synthesizing a generic Tracen persona prompt (`buildGenericGuestSystemPrompt`) with `websearch` verification rules. Lazy registration of unknown ad-hoc slugs is capped at **`MAX_LAZY_GUEST_AGENTS = 25`**, with known cameo, nickname-roster, and core-squad slugs (`knownRosterSlugs`) excluded from the cap.
+  3. **Inject Core Squad Task Relationships**: Scans `description` and `prompt` for core squad mentions (`Symboli Rudolf`, `Biwa Hayahide`, `Special Week`, `Super Creek`, `Agnes Tachyon`, `Gold Ship`) and appends matching `Squad Relationship:` lines from `core_squad_relationships.json`.
 
 ### 🧠 Soft-Alias & Ambient Roll Memoization
 
-Multi-step tool loops invoke the context hook repeatedly within a single user turn. To guarantee a character never flickers in or out mid-turn, both Tier 2 (`softRollByTurn`) and Tier 3 (`ambientCameoByTurn`) memoize their RNG roll in bounded 200-entry LRU maps (`setBounded`) keyed by `${sessionID}:${userMsgId}`.
+Multi-step tool loops invoke the context hook repeatedly within a single user turn. To guarantee a character or campus scene never flickers mid-turn, time-of-day scenes (`eventActivityByTurn`), Tier 2 rolls (`softRollByTurn`), and Tier 3 rolls (`ambientCameoByTurn`) memoize their selection in bounded 200-entry LRU maps (`setBounded`) keyed by `${sessionID}:${userMsgId}`, with a **fallback turn key** (`${sessionID}:u${userMsgCount}:${hashShort(userText)}`) whenever a user message lacks an `id`.
 
 ### 🛡️ Safe Parameter Sanitation & Input Hardening
 
-- **Non-Prose Stripping (`stripNonProseForMatching`)**: Bounds matching input to `20,000` chars, collapses 200+ char unbroken tokens up front to prevent ReDoS backtracking, and strips fenced code blocks, inline code spans, URLs, emails, package-runner commands (`npx`, `bunx`, `npm run`), file paths, and extensions before scanning for Uma names.
-- **Stopword Guard (`ALIAS_STOPWORDS`)**: Common English/programming words like `cafe`, `rice`, `flash`, `turbo`, `nature`, `heart`, `ruby`, `pearl`, `flower`, and `ticket` only trigger a cameo when explicitly invoked (`@Rice`, `ask Rice`, `bring in Turbo`, `call Cafe`).
-- **XML & Emoji Escaping**: All `<campus-cameo>` and `<guest-request>` attributes and prose pass through `escapeXml()`, and custom `emoji` tags pass `resolveCameoEmoji()` (length/control-character/markup checks) before injection.
-- **`set_uma_model` Hardening**: Validates `agent` against a strict allowlist enum, rejects newlines/carriage returns/null bytes in `model`, and invokes `python3` via `execFile` (no shell interpolation) with abort-signal propagation and a 10-second timeout.
+- **Head+Tail Windowing & Non-Prose Stripping (`stripNonProseForMatching`)**: For long pastes (`> 20,000` chars), windows **head + tail** (`10,000` + `10,000` chars) so guest invocations appended after huge logs still match, collapses `200+` char unbroken tokens up front to prevent ReDoS backtracking, and strips fenced code blocks, inline code spans, URLs, emails, package-runner commands (`npx`, `bunx`, `npm run`), explicit paths (`~/`, `./`, `../`, `/`), and filenames with extensions (preserving slash-joined Uma names like `Teio/Urara`).
+- **Stopword Guard & Conjunction Chaining (`ALIAS_STOPWORDS`)**: Common English/programming words like `cafe`, `rice`, `bourbon`, `scarlet`, `vodka`, `flash`, `turbo`, `nature`, `brian`, `sky`, `ticket`, `creek`, and `mambo` only trigger when:
+  - Explicitly invoked with `@Name` or prefixed by `ask`, `call`, `bring in`, `summon`, `invite`, `have`, or `let` (requiring a **capitalised** first letter for non-`@` prefixes, e.g., `have Cafe` / `let Rice`), **or**
+  - Capitalised and directly adjacent via a conjunction/comma list (`and`, `&`, `,`, `/`) to another capitalised alias that resolves to a different cameo character (stopword or non-stopword).
+  - Thus, bare capitalised pairs and chains like `'Scarlet and Vodka'`, `'Rice and Bourbon'`, and `'Scarlet, Vodka and Sky'` trigger all matching cameos, whereas single stopwords (`'Fine control'`, `'Sky is clear'`) and lowercase pairs (`'scarlet and vodka'`) remain gated.
+- **XML & Emoji Escaping**: All `<campus-cameo>`, `<campus-event>`, and `<guest-request>` attributes and prose pass through `escapeXml()`, and custom `emoji` tags pass `resolveCameoEmoji()` (length/control-character/markup checks) before injection.
+- **Plugin Tool Hardening**: `set_uma_model`, `swap_uma_role`, and `set_uma_events` validate arguments against strict allowlist enums, reject newlines/carriage returns/null bytes, and invoke Python helpers via `execFile` (no shell interpolation) with abort-signal propagation and a 10-second timeout.
 
 ---
 
@@ -292,9 +400,15 @@ Multi-step tool loops invoke the context hook repeatedly within a single user tu
 
 Every agent carries explicit OpenCode tool permissions so delegation never spirals out of control:
 
-- **No Recursive Subagent Loops**: All five specialists (`spe-chan`, `super-creek`, `tachyon`, `biwa`, `golshi`) enforce `subagent: deny`. Only **Symboli Rudolf** (`symboli`) and **Tracen Lounge** (`tracen-lounge`) can dispatch subagents—and Rudolf's allowlist is locked strictly to those five specialists while denying direct `edit` access so she always plans and delegates cleanly.
-- **Strict Read-Only Boundaries**: `biwa` and `golshi` deny `edit` and `shell` completely; `tachyon` enforces `edit: deny` alongside explicit `shell` denies on destructive `git branch` mutations (`-d`, `-D`, `-m`, `--force`, etc.), `git --output`, and `find -delete`/`-exec`/`-ok`.
+- **No Recursive Subagent Loops**: All core specialists (`spe-chan`, `super-creek`, `tachyon`, `biwa`, `golshi`) and all dynamic guest subagents (`guest-*`, `guestw-*`) enforce `subagent: deny`. Only **Symboli Rudolf** (`symboli`) and **Tracen Lounge** (`tracen-lounge`) can dispatch subagents.
+- **Symboli Rudolf's Orchestrator Permissions**: `symboli` enforces `edit: deny` while allowing `read` (with `.env` `ask` guards and `.env.example` allowed), `glob`, `grep`, `webfetch`, `websearch`, and `skill`—she uses `read`/`grep`/`glob` tools for searching rather than shell `cat`/`rg`/`find`. Her `shell` rules use an `ask` fallback (`*`: `ask`) with a tight read-only allowlist—exact `git status` / `git diff` / `git log` / `git show` / `git branch --show-current`, `ls`, `pwd`, `which`, `lms ps`/`ls`/`status`, five exact `opencode api get` endpoints (`/api/model`, `/api/model/default`, `/api/info`, `/api/agent`, `/api/provider`), and the two `model-roster` scripts (`discover-models.py` and `ask-biwa.py`) via `~/.config/opencode/skills/model-roster/scripts/...`—plus `.env` `ask` guards on `git diff` and late `deny` rules for redirects (`*>*`, `*<(*`), chaining (`;`, `&&`, `||`, `|`, backticks, `$(`), `git -c *`, `git diff *--no-index*`, `*--output*`, `*difftool*`, `*--u*`, and `python3 -*`. She handles `<~3` reads/greps inline, fans out broader work in parallel to `biwa`, `golshi`, `spe-chan`, `super-creek`, `tachyon`, `guest-*`, and `guestw-*`, enforces `path:line` evidence rules (`golshi` claims without citations = `UNVERIFIED`), and dispatches `super-creek` for a structured `Report` table whenever 2+ different workstreams run.
+- **Tracen Lounge Permissions**: `tracen-lounge` enforces both `edit: deny` and `shell: deny`, holding `read` (with `.env` `ask` guards), `glob`, `grep`, `websearch`, `webfetch`, and `subagent: allow` so it never claims phantom local shell/edit powers.
+- **Specialist & Guest Tiers**:
+  - `biwa` and `golshi` deny `edit`, `shell`, and `subagent` completely; `tachyon` enforces `edit: deny`, `subagent: deny`, and deny-by-default `shell` (`*`: `deny`) with read-only git/inspection/test-runner allows (`git status`/`diff`/`log`/`show`/`blame`/`ls-files`/`rev-parse`/`branch`, `ls`, `rg`, `grep`, `find`, `jq`, `node`, `bun run`/`test`, `npm run`/`test`, `npx tsc`, `tsc`, `python3`), `.env` `ask` guards, and late `deny` rules on `git branch` mutations, redirects, `git * --out*`/`-c`, `find` exec/output flags, `rg --pre`/`--hostname-bin`, and shell chaining (`;`, `&&`, `||`, `|`, backticks, `$(`).
+  - `guest-<slug>` uses a deny-all base (`*`: `deny`) and allows `read`, `glob`, `grep`, `webfetch`, `websearch`, `external_directory`, plus exact `git status`, `git diff`, `git log` (blocked from `set_uma_model`/`swap_uma_role`/`set_uma_events`, `skill`s, and MCP tools; `.env` `ask` on `read`; `webfetch`/`websearch` + `read` exfil is an accepted risk for lore checks), whereas `guestw-<slug>` uses a broad allow base (`*`: `allow`) while denying `subagent` and plugin config tools and keeping `.env` `ask` guards on `read`.
 - **Tool-Capability Guard (`model-roster`)**: `discover-models.py` inspects `capabilities.tools` so orchestrators never route a `tools: false` local model to a tool-calling subagent.
+- **Pronouns**: Every Umamusume — core squadmates, visiting guests, cameos, and rivals — is a girl; all agents, guest prompts, and injected `<campus-cameo>` / `<guest-request>` blocks enforce **she/her** pronouns for every Uma (never *he/him* or singular *they/them*).
+- **Permission caveats**: OpenCode's permission matcher compiles `*` to `.*` (matching across spaces and paths) and evaluates rules **last-match-wins**; shell redirections (`>`/`>>`) bypass `edit: deny` unless blocked late, and upstream `grep`/`glob` tools or quoted/globbed shell args can bypass `.env` `ask` guards. All read-only agents should **deny by default and prefer `read`/`grep`/`glob` tools over `shell`** — see [`BACKLOG.md`](./BACKLOG.md) for tracked security notes and accepted risks.
 
 ### 🩺 Caretaker Debugging (`super-creek`)
 
@@ -312,16 +426,17 @@ When Trainer faces flaky tests, broken environments, or stubborn regressions—e
 
 ### 📖 129-Uma Nickname Engine (`data/uma_nicknames.json` & `Uma_nicknames.md`)
 
-- **`data/uma_nicknames.json`**: Tracks **129 canonical Umamusume** and **299 indexed aliases** inside an $O(1)$ `alias_to_canonical` dictionary—mapping in-game callouts and fan nicknames like `Mambo` → `Matikanetannhauser`, `Ayabe` → `Admire Vega`, `Dasuka` → `Daiwa Scarlet`, and `Gorushi` → `Gold Ship`.
+- **`data/uma_nicknames.json`**: Tracks **129 canonical Umamusume** (`uma_roster`) and **337 indexed aliases** inside an $O(1)$ `alias_to_canonical` dictionary—mapping in-game callouts and fan nicknames like `Mambo` → `Matikanetannhauser`, `Ayabe` → `Admire Vega`, `Dasuka` → `Daiwa Scarlet`, `Mac-chan` → `Mejiro McQueen`, and `Gorushi` → `Gold Ship`.
 - **`Uma_nicknames.md` + Auto-Sync**: Human-readable directory generated from the JSON source via `python3 scripts/generate-markdown.py` (and kept automatically in sync on GitHub by `.github/workflows/generate-nicknames-markdown.yml`).
 
-### 🎭 Dynamic Cameo Dossiers (`data/uma_cameos.json`)
+### 🎭 Dynamic Cameo Dossiers & Core Squad Relationships (`data/uma_cameos.json` & `data/core_squad_relationships.json`)
 
-Contains **25 richly authored cameo profiles** (Oguri Cap, Twin Turbo, Mejiro McQueen, Rice Shower, Tokai Teio, Matikanetannhauser, Haru Urara, Silence Suzuka, Nice Nature, Seiun Sky, and more!) complete with voice notes, mannerisms, sample quotes, custom speaker emojis (like Urara's `🌸`), selection weights, and **mistaken-appearance `soft_aliases`**—so certain keywords have a small chance of summoning a confused student who apologizes and darts right back out the door!
+- **`data/uma_cameos.json`**: Contains **25 richly authored cameo profiles** (Oguri Cap, Twin Turbo, Mejiro McQueen, Rice Shower, Tokai Teio, Matikanetannhauser, Haru Urara, Silence Suzuka, Daiwa Scarlet, Vodka, Nice Nature, Manhattan Cafe, Seiun Sky, and more)—each equipped with wiki-verified `mononym` tags (e.g., Daiwa Scarlet's mononym is `Scarlet`, alias `Dasuka`), canonical `relationships`, voice notes, mannerisms, sample quotes, custom speaker emojis (like Urara's `🌸`), selection weights, and **mistaken-appearance `soft_aliases`**.
+- **`data/core_squad_relationships.json`**: Encodes the canonical relationships of all **6 core squad members** (`Symboli Rudolf`, `Biwa Hayahide`, `Special Week`, `Super Creek`, `Agnes Tachyon`, `Gold Ship`) so both multi-cameo scenes and `guest-*`/`guestw-*` subagent tasks inherit accurate teammate/rival dynamics automatically.
 
 ### 🏃 Weighted Campus Ticker (`data/campus-activities.json`)
 
-Powers the TUI status bar with **24 weighted campus activities** across the tracks, library, student council room, and cafeteria—from Silence Suzuka gazing at the front turf to Rice Shower tying her blue ribbon and Symboli Rudolf polishing yet another championship pun.
+Powers the TUI status bar and `<campus-event>` context scenes with **24 weighted `default` campus activities** plus dedicated time-of-day pools (**6** `night_owl`, **4** `afternoon_tea`, and **4** `morning_run` entries)—from Silence Suzuka gazing at the front turf to Rice Shower tying her blue ribbon and Symboli Rudolf polishing yet another championship pun.
 
 ### 🍜 Yakisoba & Antics (`data/goldship-quotes.json`)
 
@@ -334,14 +449,15 @@ Home to **20 legendary Gold Ship quotes** (in both English and Japanese with sit
 ## 📂 Repository Structure
 
 ```text
-├── agents/                 # Agent personas, permissions & conduct rules (7 agents)
+├── agents/                 # Agent personas, permissions & conduct rules (7 core agents)
 ├── assets/                 # UMA OS hero banner artwork
-├── commands/               # OpenCode slash commands (/help-uma-os, /uma-model)
-├── data/                   # 129-Uma nicknames, 25 cameos, 24 activities, 20 Golshi quotes
+├── commands/               # OpenCode slash commands (/help-uma-os, /uma-model, /uma-swap, /uma-events)
+├── data/                   # 129-Uma nicknames (337 aliases), 25 cameos + rels, core_squad_relationships.json, 24+14 activities, 20 Golshi quotes
 ├── examples/               # Sample ~/.config/opencode/opencode.jsonc override snippet
-├── plugin/                 # Native OpenCode V2 plugin (opencode-uma-os server + Solid JSX TUI)
+├── plugin/                 # Native OpenCode V2 plugin (opencode-uma-os server + Solid JSX TUI + 50 guest agents)
 ├── scripts/                # configure.py wizard & generate-markdown.py table builder
 ├── skills/                 # OpenCode skills (model-roster discovery/triage, uma-help)
+├── tests/                  # Python CLI unit tests & bash installer integration suite
 ├── .github/workflows/      # Auto-regenerates Uma_nicknames.md from JSON updates
 ├── install.sh              # Symlink/copy deployer, config syncer & plugin builder
 ├── uma-config.yaml         # Capability tiers & 9 provider presets

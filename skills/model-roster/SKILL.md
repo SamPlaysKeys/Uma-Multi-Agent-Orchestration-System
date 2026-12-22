@@ -21,9 +21,9 @@ Queries OpenCode's `/api/model` endpoint and LM Studio's local status to report:
 
 **Usage:**
 ```bash
-python3 /Users/sfadmin/.config/opencode/skills/model-roster/scripts/discover-models.py
+python3 ~/.config/opencode/skills/model-roster/scripts/discover-models.py
 # Or with JSON output:
-python3 /Users/sfadmin/.config/opencode/skills/model-roster/scripts/discover-models.py --json
+python3 ~/.config/opencode/skills/model-roster/scripts/discover-models.py --json
 ```
 
 ### 2. `scripts/ask-biwa.py`
@@ -34,10 +34,10 @@ Sends a typed question payload (`choice`, `noul`, or `score`) to `POST /v1/syste
 **Usage:**
 ```bash
 # Check if decision server is reachable:
-python3 /Users/sfadmin/.config/opencode/skills/model-roster/scripts/ask-biwa.py --check
+python3 ~/.config/opencode/skills/model-roster/scripts/ask-biwa.py --check
 
 # Ask a choice decision:
-python3 /Users/sfadmin/.config/opencode/skills/model-roster/scripts/ask-biwa.py \
+python3 ~/.config/opencode/skills/model-roster/scripts/ask-biwa.py \
   --state '{"task": "Search code for auth tokens"}' \
   --question '{"agent": {"type": "choice", "instructions": "Which subagent?", "criteria": {"golshi": "Code search", "spe-chan": "Code changes"}}}'
 ```
@@ -47,7 +47,7 @@ python3 /Users/sfadmin/.config/opencode/skills/model-roster/scripts/ask-biwa.py 
 |---|---|---|---|
 | `symboli` | Lead Orchestrator | `google-vertex/claude-sonnet-5-5@default` | `google-vertex/gemini-4-carbon` |
 | `biwa` | Triage / Strategist | `google-vertex/gemini-3.5-flash-lite` | System One on `:8090` |
-| `golshi` | Scout (read-only) | `lmstudio/google/gemma-4-e4b` | `google-vertex/gemini-3.8-flash` |
+| `golshi` | Scout (read-only) | `google-vertex/gemini-3.8-flash` | `lmstudio/google/gemma-4-e4b` |
 | `spe-chan` | Implementer | `google-vertex/gemini-4-hydrogen` | `google-vertex/claude-sonnet-5-5@default` |
 | `super-creek` | Debugger / Fixes | `google-vertex/claude-sonnet-5-5@default` | `google-vertex/gemini-4-carbon` |
-| `tachyon` | Researcher / Reviewer | `google-vertex/gemini-4-carbon` | `google-vertex/claude-opus-5-5@default` |
+| `tachyon` | Researcher / Reviewer | `google-vertex/claude-sonnet-5-5@default` | `google-vertex/claude-opus-5-5@default` |
