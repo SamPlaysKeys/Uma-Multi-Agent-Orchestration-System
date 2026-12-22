@@ -21,7 +21,7 @@ BASELINE_DEFAULTS: dict[str, str] = {
     "super-creek": "google-vertex/claude-sonnet-5-5@default",
     "tachyon": "google-vertex/claude-sonnet-5-5@default",
     "biwa": "google-vertex/gemini-3.5-flash-lite",
-    "golshi": "google-vertex/gemini-3.5-flash-lite",
+    "golshi": "google-vertex/gemini-3.8-flash",
 }
 
 AGENT_ORDER: list[str] = [
