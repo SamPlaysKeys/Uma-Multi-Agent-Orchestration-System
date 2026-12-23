@@ -7,7 +7,7 @@ UMA_DIR="${HOME}/.uma"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 MODE="symlink"
-RUN_CONFIGURE=false
+RESET_MODELS=false
 
 # Parse CLI options
 while [[ $# -gt 0 ]]; do
@@ -20,20 +20,20 @@ while [[ $# -gt 0 ]]; do
       MODE="symlink"
       shift
       ;;
-    --configure|-i|--setup)
-      RUN_CONFIGURE=true
+    --reset-models)
+      RESET_MODELS=true
       shift
       ;;
     --help|-h)
-      echo "Usage: ./install.sh [--symlink | --copy] [--configure]"
+      echo "Usage: ./install.sh [--symlink | --copy] [--reset-models]"
       echo "  --symlink, -s     Link ~/.config/opencode agents & skills to this repo (default)"
       echo "  --copy, -c        Copy agents & skills as standalone files"
-      echo "  --configure, -i   Launch interactive model configuration wizard"
+      echo "  --reset-models    Back up existing ~/.uma/models.yaml and reset to examples/models.yaml"
       exit 0
       ;;
     *)
       echo "Unknown option: $1"
-      echo "Usage: ./install.sh [--symlink | --copy]"
+      echo "Usage: ./install.sh [--symlink | --copy] [--reset-models]"
       exit 1
       ;;
   esac
@@ -64,44 +64,26 @@ EOF
   echo "⚙️  Seeded default settings: ${UMA_DIR}/settings.json"
 fi
 
-# Seed or migrate ~/.uma/roster.json
-if [ ! -f "${UMA_DIR}/roster.json" ]; then
-  if [ -f "${OPENCODE_DIR}/uma-roster.json" ]; then
-    cp "${OPENCODE_DIR}/uma-roster.json" "${UMA_DIR}/roster.json"
-    echo "📋 Migrated roster: ${OPENCODE_DIR}/uma-roster.json -> ${UMA_DIR}/roster.json"
-  else
-    cat > "${UMA_DIR}/roster.json" <<'EOF'
-{
-  "roles": {
-    "workhorse": "spe-chan",
-    "debugger": "super-creek",
-    "researcher": "tachyon",
-    "fast_triage": "biwa",
-    "scout": "golshi"
-  }
-}
-EOF
-    echo "📋 Seeded baseline roster: ${UMA_DIR}/roster.json"
+# Seed or reset ~/.uma/models.yaml from examples/models.yaml
+if [ "${RESET_MODELS}" = true ]; then
+  if [ -f "${UMA_DIR}/models.yaml" ]; then
+    MODELS_BACKUP="${UMA_DIR}/models.yaml.bak.$(date +%Y%m%d_%H%M%S)"
+    cp "${UMA_DIR}/models.yaml" "${MODELS_BACKUP}"
+    echo "📦 Backed up existing models config: ${MODELS_BACKUP}"
   fi
+  cp "${SCRIPT_DIR}/examples/models.yaml" "${UMA_DIR}/models.yaml"
+  echo "📋 Reset model config from template: ${UMA_DIR}/models.yaml"
+elif [ -f "${UMA_DIR}/models.yaml" ]; then
+  echo "✓ Keeping existing ${UMA_DIR}/models.yaml (use --reset-models to reset)"
+else
+  cp "${SCRIPT_DIR}/examples/models.yaml" "${UMA_DIR}/models.yaml"
+  echo "📋 Seeded initial model config: ${UMA_DIR}/models.yaml"
 fi
 
 # Ensure Python helper scripts in the repo are executable
 chmod +x "${SCRIPT_DIR}/skills/model-roster/scripts/"*.py 2>/dev/null || true
 if [ -d "${SCRIPT_DIR}/scripts" ]; then
   chmod +x "${SCRIPT_DIR}/scripts/"*.py 2>/dev/null || true
-fi
-
-# Model configuration check / wizard
-if [ "${RUN_CONFIGURE}" = true ]; then
-  if command -v python3 >/dev/null 2>&1 && [ -f "${SCRIPT_DIR}/scripts/configure.py" ]; then
-    python3 "${SCRIPT_DIR}/scripts/configure.py"
-  else
-    echo "⚠️ Python 3 is required to run the configuration wizard."
-  fi
-elif [ -f "${SCRIPT_DIR}/uma-config.yaml" ] && [ -f "${SCRIPT_DIR}/scripts/configure.py" ]; then
-  if command -v python3 >/dev/null 2>&1; then
-    python3 "${SCRIPT_DIR}/scripts/configure.py" --apply
-  fi
 fi
 
 # Deploy agents
@@ -145,6 +127,10 @@ done
 # Deploy commands
 echo ""
 echo "--- Installing Commands ---"
+if [ -L "${OPENCODE_DIR}/commands/uma-swap.md" ] && [ ! -e "${OPENCODE_DIR}/commands/uma-swap.md" ]; then
+  rm -f "${OPENCODE_DIR}/commands/uma-swap.md"
+  echo "🧹 Removed dangling symlink: commands/uma-swap.md"
+fi
 if [ -d "${SCRIPT_DIR}/commands" ]; then
   for cmd in "${SCRIPT_DIR}"/commands/*.md; do
     [ -f "$cmd" ] || continue

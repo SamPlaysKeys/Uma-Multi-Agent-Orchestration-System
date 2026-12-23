@@ -28,26 +28,108 @@ except ImportError:
     yaml = None  # type: ignore[assignment]
 
 BASELINE_DEFAULTS: dict[str, str] = {
-    "symboli": "google-vertex/claude-sonnet-5-5@default",
-    "tracen-lounge": "google-vertex/claude-sonnet-5-5@default",
-    "spe-chan": "google-vertex/gemini-4-hydrogen",
-    "super-creek": "google-vertex/claude-sonnet-5-5@default",
-    "tachyon": "google-vertex/claude-sonnet-5-5@default",
-    "biwa": "google-vertex/gemini-3.5-flash-lite",
-    "golshi": "google-vertex/gemini-3.8-flash",
+    "symboli": "opencode/muse-ember-1.1-free",
+    "tracen-lounge": "opencode/muse-ember-1.1-free",
+    "spe-chan": "opencode/flint-v1.1-free",
+    "super-creek": "opencode/nemotron-3.5-super-vl-free",
+    "tachyon": "opencode/deepseek-v4.1-flash-free",
+    "biwa": "opencode/hy4-flash-free",
+    "golshi": "opencode/nemotron-3.5-lightning-free",
 }
 
-FRUGAL_DEFAULTS: dict[str, str] = {
-    "symboli": "google-vertex/gemini-4-carbon",
-    "tracen-lounge": "google-vertex/gemini-4-carbon",
-    "spe-chan": "google-vertex/gemini-4-hydrogen",
-    "super-creek": "google-vertex/gemini-4-carbon",
-    "tachyon": "google-vertex/gemini-4-carbon",
-    "biwa": "google-vertex/gemini-3.5-flash-lite",
-    "golshi": "google-vertex/gemini-3.8-flash",
+ANTHROPIC_DEFAULTS: dict[str, str] = {
+    "symboli": "anthropic/claude-sonnet-5-5",
+    "tracen-lounge": "anthropic/claude-sonnet-5-5",
+    "spe-chan": "anthropic/claude-sonnet-5-5",
+    "super-creek": "anthropic/claude-sonnet-5-5",
+    "tachyon": "anthropic/claude-sonnet-5-5",
+    "biwa": "anthropic/claude-haiku-5-5",
+    "golshi": "anthropic/claude-haiku-5-5",
+    "guests": "anthropic/claude-haiku-5-5",
 }
 
-DEFAULT_GUEST_MODEL = "google-vertex/gemini-3.8-flash"
+DEFAULT_GUEST_MODEL = "opencode/deepseek-v4.1-flash-free"
+
+INITIAL_MODELS_YAML_TEMPLATE = """# ==============================================================================
+# 🐎 UMA OS — Umamusume Agent Model Profiles (~/.uma/models.yaml)
+# ==============================================================================
+# Single model-selection file loaded in-memory by the opencode-uma-os plugin.
+#
+# Ownership & Installer Behavior:
+# Once created at ~/.uma/models.yaml, this file belongs to you.
+# ./install.sh will NOT overwrite an existing ~/.uma/models.yaml unless you
+# explicitly pass ./install.sh --reset-models (or run /uma-model --reset-template),
+# which saves a timestamped .bak backup before resetting to this template.
+#
+# Precedence Note:
+# Models defined here apply in-memory via ctx.agent.transform.
+# Static agents.<name>.model entries in ~/.config/opencode/opencode.jsonc
+# override this file. Run `/uma-model --prune-opencode-agents` once (or
+# `python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --prune-opencode-agents`)
+# to remove legacy static overrides from opencode.jsonc.
+#
+# Profile Switching:
+#   /uma-model --profile opencode-free
+#   /uma-model --profile anthropic
+#   /uma-model --list-profiles
+#
+# Format:
+#   active: <profile_name>
+#   guests: "provider/model[#variant]"   # fallback model for guest-*/guestw-*
+#   profiles:
+#     <profile_name>:
+#       <agent_id>: "provider/model[#variant]"
+# ==============================================================================
+
+active: opencode-free
+
+guests: "opencode/deepseek-v4.1-flash-free"
+
+profiles:
+  # Verified live OpenCode zero-key free models
+  opencode-free:
+    symboli: "opencode/muse-ember-1.1-free"
+    tracen-lounge: "opencode/muse-ember-1.1-free"
+    spe-chan: "opencode/flint-v1.1-free"
+    super-creek: "opencode/nemotron-3.5-super-vl-free"
+    tachyon: "opencode/deepseek-v4.1-flash-free"
+    biwa: "opencode/hy4-flash-free"
+    golshi: "opencode/nemotron-3.5-lightning-free"
+    guests: "opencode/deepseek-v4.1-flash-free"
+
+  # Direct anthropic/* IDs per OpenCode docs.
+  # Note for Google Vertex users: use google-vertex/claude-sonnet-5-5@default
+  # or google-vertex/claude-haiku-5-5@default (etc.) instead of anthropic/*.
+  anthropic:
+    symboli: "anthropic/claude-sonnet-5-5"
+    tracen-lounge: "anthropic/claude-sonnet-5-5"
+    spe-chan: "anthropic/claude-sonnet-5-5"
+    super-creek: "anthropic/claude-sonnet-5-5"
+    tachyon: "anthropic/claude-sonnet-5-5"
+    biwa: "anthropic/claude-haiku-5-5"
+    golshi: "anthropic/claude-haiku-5-5"
+    guests: "anthropic/claude-haiku-5-5"
+"""
+
+
+def get_default_model(agent_id: str, profile_name: str = "opencode-free") -> str:
+    if profile_name == "anthropic":
+        return ANTHROPIC_DEFAULTS.get(agent_id, "unset")
+    if agent_id == "guests":
+        return DEFAULT_GUEST_MODEL
+    return BASELINE_DEFAULTS.get(agent_id, "unset")
+
+
+def resolve_initial_models_yaml_template() -> str:
+    try:
+        example_path = Path(__file__).resolve().parents[3] / "examples" / "models.yaml"
+        if example_path.is_file():
+            text = example_path.read_text(encoding="utf-8")
+            if text.strip():
+                return text if text.endswith("\n") else f"{text}\n"
+    except Exception:
+        pass
+    return INITIAL_MODELS_YAML_TEMPLATE
 
 AGENT_ORDER: list[str] = [
     "symboli",
@@ -165,56 +247,24 @@ def backup_file(file_path: Path) -> Path:
     return backup_path
 
 
-def seed_models_yaml_if_missing(models_path: Path, config_path: Path) -> None:
+def seed_models_yaml_if_missing(
+    models_path: Path, _config_path: Path | None = None
+) -> bool:
     if models_path.exists():
-        return
+        return False
 
     models_path.parent.mkdir(parents=True, exist_ok=True)
+    models_path.write_text(resolve_initial_models_yaml_template(), encoding="utf-8")
+    return True
 
-    current_models: dict[str, str] = {**BASELINE_DEFAULTS}
-    if config_path.exists():
-        try:
-            cfg = load_opencode_config(config_path)
-            agents = cfg.get("agents")
-            if isinstance(agents, dict):
-                for agent_id, entry in agents.items():
-                    if isinstance(entry, dict) and isinstance(entry.get("model"), str):
-                        current_models[agent_id] = entry["model"]
-        except Exception:
-            pass
 
-    header = (
-        "# ==============================================================================\n"
-        "# 🐎 UMA OS — Umamusume Agent Model Profiles (~/.uma/models.yaml)\n"
-        "# ==============================================================================\n"
-        "# Single model-selection file loaded in-memory by the opencode-uma-os plugin.\n"
-        "#\n"
-        "# Precedence note:\n"
-        "# Models defined here apply in-memory via ctx.agent.transform.\n"
-        "# If ~/.config/opencode/opencode.jsonc contains an 'agents' block with 'model'\n"
-        "# entries, OpenCode's config layer will override this file.\n"
-        "# Run `python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --prune-opencode-agents`\n"
-        "# to prune conflicting agents.*.model entries from opencode.jsonc.\n"
-        "# ==============================================================================\n\n"
-        "active: current\n\n"
-        f'guests: "{DEFAULT_GUEST_MODEL}"\n\n'
-        "profiles:\n"
-        "  current:\n"
-    )
-
-    lines = [header]
-    for agent_id, model_id in current_models.items():
-        lines.append(f'    {agent_id}: "{model_id}"\n')
-
-    lines.append("\n  frugal:\n")
-    for agent_id, model_id in FRUGAL_DEFAULTS.items():
-        lines.append(f'    {agent_id}: "{model_id}"\n')
-
-    lines.append("\n  full:\n")
-    for agent_id, model_id in BASELINE_DEFAULTS.items():
-        lines.append(f'    {agent_id}: "{model_id}"\n')
-
-    models_path.write_text("".join(lines), encoding="utf-8")
+def reset_models_yaml_to_template(models_path: Path) -> Path | None:
+    backup_p: Path | None = None
+    if models_path.exists():
+        backup_p = backup_file(models_path)
+    models_path.parent.mkdir(parents=True, exist_ok=True)
+    models_path.write_text(resolve_initial_models_yaml_template(), encoding="utf-8")
+    return backup_p
 
 
 def load_models_yaml(models_path: Path) -> dict:
@@ -222,7 +272,7 @@ def load_models_yaml(models_path: Path) -> dict:
         raise ImportError(
             "PyYAML is required to manage ~/.uma/models.yaml. Install it with: pip install pyyaml"
         )
-    seed_models_yaml_if_missing(models_path, get_config_path())
+    seed_models_yaml_if_missing(models_path)
     text = models_path.read_text(encoding="utf-8")
     if ruamel is not None:
         ry = ruamel.yaml.YAML()
@@ -230,7 +280,7 @@ def load_models_yaml(models_path: Path) -> dict:
     else:
         data = yaml.safe_load(text)
     if not isinstance(data, dict):
-        data = {"active": "frugal", "profiles": {}}
+        data = {"active": "opencode-free", "profiles": {}}
     if "profiles" not in data or not isinstance(data["profiles"], dict):
         data["profiles"] = {}
     return data
@@ -399,7 +449,7 @@ def get_active_profile(data: dict) -> str:
     profiles = data.get("profiles")
     if isinstance(profiles, dict) and len(profiles) > 0:
         return next(iter(profiles.keys()))
-    return "current"
+    return "opencode-free"
 
 
 def get_current_model(data: dict, agent_id: str) -> str:
@@ -415,8 +465,8 @@ def get_current_model(data: dict, agent_id: str) -> str:
         guest_val = data.get("guests")
         if isinstance(guest_val, str) and guest_val.strip():
             return guest_val.strip()
-        return DEFAULT_GUEST_MODEL
-    default = BASELINE_DEFAULTS.get(agent_id, "unset")
+        return get_default_model("guests", active)
+    default = get_default_model(agent_id, active)
     return f"(unset -> default: {default})"
 
 
@@ -430,7 +480,7 @@ def print_status_card(data: dict, models_path: Path, header: str | None = None) 
     print("-" * 78)
     for agent_id in AGENT_ORDER:
         current = get_current_model(data, agent_id)
-        default = BASELINE_DEFAULTS[agent_id]
+        default = get_default_model(agent_id, active_profile)
         marker = " (default)" if current == default else f" (default: {default})"
         print(f"  {agent_id:<14} -> {current}{marker}")
     guest_model = get_current_model(data, "guests")
@@ -444,7 +494,9 @@ def print_status_card(data: dict, models_path: Path, header: str | None = None) 
         "Aliases       : rudolf->symboli, lounge->tracen-lounge, spe->spe-chan, creek->super-creek, gship->golshi"
     )
     print("Commands      : /uma-model <agent|guests|all> <provider/model|reset>")
-    print("                /uma-model --profile <name> | --list-profiles | --prune-opencode-agents")
+    print(
+        "                /uma-model --profile <name> | --list-profiles | --reset-template | --prune-opencode-agents"
+    )
 
 
 def normalize_agent(raw_agent: str) -> str | None:
@@ -677,6 +729,15 @@ def main() -> int:
     if any(arg in ("--prune-opencode-agents", "prune") for arg in args):
         return prune_opencode_agents(config_path)
 
+    # Handle explicit template reset (backs up existing models.yaml first)
+    if any(arg in ("--reset-template", "reset-template") for arg in args):
+        backup_path = reset_models_yaml_to_template(models_path)
+        print("🍠 All set, Trainer! Reset model configuration to the canonical starter template:")
+        if backup_path is not None:
+            print(f"📦 Backup saved: {backup_path}")
+        print(f"✅ Config saved: {models_path} (~Spe-chan)")
+        return 0
+
     if yaml is None and ruamel is None:
         print(
             "❌ PyYAML is required to manage ~/.uma/models.yaml. Install it with: pip install pyyaml",
@@ -744,12 +805,9 @@ def main() -> int:
                 "Tip: Run `/uma-model all <provider/model>` to switch everyone or `/uma-model all reset` to restore defaults."
             )
         else:
+            active_profile = get_active_profile(data)
             current = get_current_model(data, canonical_agent)
-            default = (
-                DEFAULT_GUEST_MODEL
-                if canonical_agent == "guests"
-                else BASELINE_DEFAULTS.get(canonical_agent, "unset")
-            )
+            default = get_default_model(canonical_agent, active_profile)
             print(f"🐎 {canonical_agent}")
             print(f"  Current : {current}")
             print(f"  Default : {default}")
@@ -770,22 +828,23 @@ def main() -> int:
 
     for target in targets:
         old_model = get_current_model(data, target)
-        new_m = None if is_reset else raw_model
+        default_model = get_default_model(target, active_profile)
+        new_m = (
+            (default_model if default_model != "unset" else None)
+            if is_reset
+            else raw_model
+        )
         transitions.append((target, old_model, new_m))
 
     backup_path = update_agent_models_in_yaml_file(models_path, active_profile, transitions)
 
-    action_label = "reset to baseline default" if is_reset else "updated"
+    action_label = f"reset to '{active_profile}' default" if is_reset else "updated"
     print(
         f"🍠 All set, Trainer! Squad model configuration {action_label} in profile '{active_profile}':"
     )
     for target, old_model, new_m in transitions:
         effective_new = (
-            (
-                DEFAULT_GUEST_MODEL
-                if target == "guests"
-                else BASELINE_DEFAULTS.get(target, "default")
-            )
+            get_default_model(target, active_profile)
             if new_m is None
             else new_m
         )

@@ -53,15 +53,6 @@ const UMA_MODEL_AGENTS = [
   "all",
 ] as const;
 
-const UMA_ROSTER_ROLES = [
-  "workhorse",
-  "debugger",
-  "researcher",
-  "fast_triage",
-  "scout",
-  "all",
-] as const;
-
 const UMA_EVENT_ACTIONS = ["on", "off", "toggle", "status", "reset"] as const;
 
 function resolveModelRosterScriptPath(scriptName: string): string | null {
@@ -82,14 +73,6 @@ function resolveModelRosterScriptPath(scriptName: string): string | null {
     scriptName,
   );
   return fs.existsSync(userScript) ? userScript : null;
-}
-
-function resolveSetModelScriptPath(): string | null {
-  return resolveModelRosterScriptPath("set-agent-model.py");
-}
-
-function resolveSwapRoleScriptPath(): string | null {
-  return resolveModelRosterScriptPath("swap-agent-role.py");
 }
 
 function resolveManageSettingsScriptPath(): string | null {
@@ -1368,7 +1351,6 @@ export function buildGuestPermissions(isWritable: boolean): PermissionRuleMutabl
       { action: "subagent", resource: "*", effect: "deny" },
       { action: "set_uma_model", resource: "*", effect: "deny" },
       { action: "set_uma_profile", resource: "*", effect: "deny" },
-      { action: "swap_uma_role", resource: "*", effect: "deny" },
       { action: "set_uma_events", resource: "*", effect: "deny" },
       { action: "read", resource: "*.env", effect: "ask" },
       { action: "read", resource: "*.env.*", effect: "ask" },
@@ -1388,7 +1370,6 @@ export function buildGuestPermissions(isWritable: boolean): PermissionRuleMutabl
     { action: "subagent", resource: "*", effect: "deny" },
     { action: "set_uma_model", resource: "*", effect: "deny" },
     { action: "set_uma_profile", resource: "*", effect: "deny" },
-    { action: "swap_uma_role", resource: "*", effect: "deny" },
     { action: "set_uma_events", resource: "*", effect: "deny" },
     { action: "read", resource: "*", effect: "allow" },
     { action: "glob", resource: "*", effect: "allow" },
@@ -2291,74 +2272,6 @@ export default Plugin.define({
               `✅ Config saved: ${getUmaModelsPath()} (~Spe-chan)`,
             ];
             return { content: lines.join("\n") };
-          },
-        });
-
-        editor.add({
-          name: "swap_uma_role",
-          description:
-            "Swap an Umamusume into an active capability tier role in ~/.uma/roster.json (use uma='reset' to restore baseline primaries).",
-          input: {
-            type: "object",
-            properties: {
-              role: {
-                type: "string",
-                enum: [...UMA_ROSTER_ROLES],
-              },
-              uma: {
-                type: "string",
-                minLength: 1,
-              },
-            },
-            required: ["role", "uma"],
-            additionalProperties: false,
-          },
-          execute: async (input, context) => {
-            const raw = (typeof input === "object" && input !== null ? input : {}) as {
-              role?: unknown;
-              uma?: unknown;
-            };
-            const role = typeof raw.role === "string" ? raw.role.trim() : "";
-            const uma = typeof raw.uma === "string" ? raw.uma.trim() : "";
-            if (!UMA_ROSTER_ROLES.includes(role as (typeof UMA_ROSTER_ROLES)[number])) {
-              throw new Error(
-                `Invalid role '${role}'. Expected one of: ${UMA_ROSTER_ROLES.join(", ")}`,
-              );
-            }
-            if (!uma || /[\r\n\0]/.test(uma)) {
-              throw new Error(
-                "Invalid uma: expected a non-empty single-line Uma name, alias, or 'reset'.",
-              );
-            }
-            const scriptPath = resolveSwapRoleScriptPath();
-            if (!scriptPath) {
-              throw new Error("Could not locate skills/model-roster/scripts/swap-agent-role.py");
-            }
-            try {
-              const { stdout, stderr } = await execFileAsync(
-                "python3",
-                [scriptPath, role, uma],
-                { signal: context.signal, timeout: 10_000 },
-              );
-              const output = stdout.trim() || stderr.trim() || "Updated.";
-              return { content: output };
-            } catch (err) {
-              const execErr = err as {
-                code?: unknown;
-                killed?: boolean;
-                stdout?: unknown;
-                stderr?: unknown;
-              };
-              if (!execErr.killed && typeof execErr.code === "number") {
-                const errOut =
-                  (typeof execErr.stdout === "string" ? execErr.stdout.trim() : "") ||
-                  (typeof execErr.stderr === "string" ? execErr.stderr.trim() : "");
-                if (errOut) {
-                  return { content: errOut };
-                }
-              }
-              throw err;
-            }
           },
         });
 
