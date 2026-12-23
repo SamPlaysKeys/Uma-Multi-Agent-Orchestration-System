@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import YAML, { parseDocument } from "yaml";
+import { getModuleDir, resolveRepoRoot } from "./data.js";
 
 export interface ParsedModelRef {
   providerID: string;
@@ -23,28 +24,6 @@ export interface ResolvedActiveModels {
   guestModel: ParsedModelRef | null;
   raw: ModelsFileContent | null;
 }
-
-export const BASELINE_CORE_MODELS: Record<string, string> = {
-  symboli: "google-vertex/claude-sonnet-5-5@default",
-  "tracen-lounge": "google-vertex/claude-sonnet-5-5@default",
-  "spe-chan": "google-vertex/gemini-4-hydrogen",
-  "super-creek": "google-vertex/claude-sonnet-5-5@default",
-  tachyon: "google-vertex/claude-sonnet-5-5@default",
-  biwa: "google-vertex/gemini-3.5-flash-lite",
-  golshi: "google-vertex/gemini-3.8-flash",
-};
-
-export const FRUGAL_PRESET_MODELS: Record<string, string> = {
-  symboli: "google-vertex/gemini-4-carbon",
-  "tracen-lounge": "google-vertex/gemini-4-carbon",
-  "spe-chan": "google-vertex/gemini-4-hydrogen",
-  "super-creek": "google-vertex/gemini-4-carbon",
-  tachyon: "google-vertex/gemini-4-carbon",
-  biwa: "google-vertex/gemini-3.5-flash-lite",
-  golshi: "google-vertex/gemini-3.8-flash",
-};
-
-export const DEFAULT_GUEST_MODEL = "google-vertex/gemini-3.8-flash";
 
 export function getUmaHomeDir(): string {
   const env = process.env.UMA_HOME?.trim();
@@ -345,42 +324,92 @@ export const INITIAL_MODELS_YAML_TEMPLATE = `# =================================
 # ==============================================================================
 # Single model-selection file loaded in-memory by the opencode-uma-os plugin.
 #
-# Precedence note:
+# Ownership & Installer Behavior:
+# Once created at ~/.uma/models.yaml, this file belongs to you.
+# ./install.sh will NOT overwrite an existing ~/.uma/models.yaml unless you
+# explicitly pass ./install.sh --reset-models (or run /uma-model --reset-template),
+# which saves a timestamped .bak backup before resetting to this template.
+#
+# Precedence Note:
 # Models defined here apply in-memory via ctx.agent.transform.
-# If ~/.config/opencode/opencode.jsonc contains an 'agents' block with 'model'
-# entries, OpenCode's config layer will override this file.
-# Run: python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --prune-opencode-agents
-# to prune conflicting agents.*.model entries from opencode.jsonc.
+# Static agents.<name>.model entries in ~/.config/opencode/opencode.jsonc
+# override this file. Run \`/uma-model --prune-opencode-agents\` once (or
+# \`python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --prune-opencode-agents\`)
+# to remove legacy static overrides from opencode.jsonc.
+#
+# Profile Switching:
+#   /uma-model --profile opencode-free
+#   /uma-model --profile anthropic
+#   /uma-model --list-profiles
 #
 # Format:
 #   active: <profile_name>
-#   guests: "provider/model[#variant]"   # default model for guest-*/guestw-*
+#   guests: "provider/model[#variant]"   # fallback model for guest-*/guestw-*
 #   profiles:
 #     <profile_name>:
 #       <agent_id>: "provider/model[#variant]"
 # ==============================================================================
 
-active: current
+active: opencode-free
 
-guests: "google-vertex/gemini-3.8-flash"
+guests: "opencode/deepseek-v4.1-flash-free"
 
 profiles:
-  current:
+  # Verified live OpenCode zero-key free models
+  opencode-free:
+    symboli: "opencode/muse-ember-1.1-free"
+    tracen-lounge: "opencode/muse-ember-1.1-free"
+    spe-chan: "opencode/flint-v1.1-free"
+    super-creek: "opencode/nemotron-3.5-super-vl-free"
+    tachyon: "opencode/deepseek-v4.1-flash-free"
+    biwa: "opencode/hy4-flash-free"
+    golshi: "opencode/nemotron-3.5-lightning-free"
+    guests: "opencode/deepseek-v4.1-flash-free"
+
+  # Direct anthropic/* IDs per OpenCode docs.
+  # Note for Google Vertex users: use google-vertex/claude-sonnet-5-5@default
+  # or google-vertex/claude-haiku-5-5@default (etc.) instead of anthropic/*.
+  anthropic:
+    symboli: "anthropic/claude-sonnet-5-5"
+    tracen-lounge: "anthropic/claude-sonnet-5-5"
+    spe-chan: "anthropic/claude-sonnet-5-5"
+    super-creek: "anthropic/claude-sonnet-5-5"
+    tachyon: "anthropic/claude-sonnet-5-5"
+    biwa: "anthropic/claude-haiku-5-5"
+    golshi: "anthropic/claude-haiku-5-5"
+    guests: "anthropic/claude-haiku-5-5"
 `;
 
 /**
- * Seeds ~/.uma/models.yaml if it does not already exist.
- * Populates:
- * - 'current' profile with current opencode.jsonc agents.*.model values (or fallback baseline defaults)
- * - 'frugal' profile
- * - 'full' profile
- * - 'guests' default model
- * Never throws; returns true if newly seeded.
+ * Resolves the canonical examples/models.yaml template from the repository when readable,
+ * falling back to the inline INITIAL_MODELS_YAML_TEMPLATE constant.
  */
-export function seedModelsYamlIfMissing(
-  modelsPath: string = getUmaModelsPath(),
-  configPath: string = getOpenCodeConfigPath(),
-): boolean {
+export function resolveInitialModelsYamlTemplate(): string {
+  try {
+    const modDir = getModuleDir(import.meta.url);
+    if (modDir) {
+      const repoRoot = resolveRepoRoot(modDir);
+      if (repoRoot) {
+        const examplePath = path.join(repoRoot, "examples", "models.yaml");
+        if (fs.existsSync(examplePath)) {
+          const text = fs.readFileSync(examplePath, "utf-8");
+          if (text.trim().length > 0) {
+            return text.endsWith("\n") ? text : `${text}\n`;
+          }
+        }
+      }
+    }
+  } catch {
+    // fall back to inline template
+  }
+  return INITIAL_MODELS_YAML_TEMPLATE;
+}
+
+/**
+ * Seeds ~/.uma/models.yaml from the canonical initial template if it does not already exist.
+ * Never overwrites an existing models.yaml; never throws; returns true if newly seeded.
+ */
+export function seedModelsYamlIfMissing(modelsPath: string = getUmaModelsPath()): boolean {
   try {
     if (fs.existsSync(modelsPath)) {
       return false;
@@ -391,36 +420,8 @@ export function seedModelsYamlIfMissing(
       fs.mkdirSync(dir, { recursive: true });
     }
 
-    const currentMap: Record<string, string> = { ...BASELINE_CORE_MODELS };
-    const config = loadJsoncSafe(configPath);
-    if (config && typeof config.agents === "object" && config.agents !== null) {
-      for (const [agentId, entry] of Object.entries(config.agents as Record<string, unknown>)) {
-        if (
-          typeof entry === "object" &&
-          entry !== null &&
-          typeof (entry as Record<string, unknown>).model === "string"
-        ) {
-          currentMap[agentId] = ((entry as Record<string, unknown>).model as string).trim();
-        }
-      }
-    }
-
-    let yamlOut = INITIAL_MODELS_YAML_TEMPLATE;
-    for (const [agentId, modelId] of Object.entries(currentMap)) {
-      yamlOut += `    ${agentId}: "${modelId}"\n`;
-    }
-
-    yamlOut += `\n  frugal:\n`;
-    for (const [agentId, modelId] of Object.entries(FRUGAL_PRESET_MODELS)) {
-      yamlOut += `    ${agentId}: "${modelId}"\n`;
-    }
-
-    yamlOut += `\n  full:\n`;
-    for (const [agentId, modelId] of Object.entries(BASELINE_CORE_MODELS)) {
-      yamlOut += `    ${agentId}: "${modelId}"\n`;
-    }
-
-    fs.writeFileSync(modelsPath, yamlOut, "utf-8");
+    const template = resolveInitialModelsYamlTemplate();
+    fs.writeFileSync(modelsPath, template, "utf-8");
     clearModelsFileCache();
     return true;
   } catch (err) {
@@ -431,23 +432,73 @@ export function seedModelsYamlIfMissing(
 }
 
 /**
- * Updates or resets an agent's model in models.yaml's active profile using parseDocument
+ * Formats a Date object into YYYYMMDD_HHMMSS for backup filenames.
+ */
+function formatTimestamp(d = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  const mm = pad(d.getMonth() + 1);
+  const dd = pad(d.getDate());
+  const hh = pad(d.getHours());
+  const min = pad(d.getMinutes());
+  const ss = pad(d.getSeconds());
+  return `${yyyy}${mm}${dd}_${hh}${min}${ss}`;
+}
+
+/**
+ * Resets ~/.uma/models.yaml to the canonical starter template, saving a timestamped
+ * backup (.bak.YYYYMMDD_HHMMSS) first if the file already exists.
+ */
+export function resetModelsYamlToTemplate(modelsPath: string = getUmaModelsPath()): string | null {
+  let backupPath: string | null = null;
+  if (fs.existsSync(modelsPath)) {
+    const dir = path.dirname(modelsPath);
+    const base = path.basename(modelsPath);
+    backupPath = path.join(dir, `${base}.bak.${formatTimestamp()}`);
+    fs.copyFileSync(modelsPath, backupPath);
+  }
+  const dir = path.dirname(modelsPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const template = resolveInitialModelsYamlTemplate();
+  fs.writeFileSync(modelsPath, template, "utf-8");
+  clearModelsFileCache();
+  return backupPath;
+}
+
+/**
+ * Updates an agent's model in models.yaml's active profile using parseDocument
  * to preserve comments and layout.
  */
 export function writeModelToActiveProfile(
   agentId: string,
   modelString: string,
   modelsPath: string = getUmaModelsPath(),
-): { activeProfile: string; oldModel: string | null; newModel: string | null } {
+): { activeProfile: string; oldModel: string | null; newModel: string } {
   seedModelsYamlIfMissing(modelsPath);
+
+  const isReset = modelString.toLowerCase() === "reset" || modelString.toLowerCase() === "default";
+  if (isReset) {
+    throw new Error(
+      "Per-agent reset is not supported. Switch profiles with '/uma-model --profile <name>' or reset the whole file with '/uma-model --reset-template'.",
+    );
+  }
+
+  const parsed = parseModelRef(modelString);
+  if (!parsed) {
+    throw new Error(
+      "Invalid model format: expected '<provider>/<model>' (e.g. 'opencode/flint-v1.1-free' or 'anthropic/claude-sonnet-5-5').",
+    );
+  }
 
   const text = fs.readFileSync(modelsPath, "utf-8");
   const doc = parseDocument(text);
 
-  let active = doc.get("active");
+  const active = doc.get("active");
   let activeProfile = typeof active === "string" ? active.trim() : "";
   if (!activeProfile) {
-    activeProfile = "current";
+    activeProfile = "opencode-free";
     doc.set("active", activeProfile);
   }
 
@@ -457,13 +508,22 @@ export function writeModelToActiveProfile(
     profilesNode = doc.get("profiles");
   }
 
-  const isReset = modelString.toLowerCase() === "reset" || modelString.toLowerCase() === "default";
-  const oldModel = (doc.getIn(["profiles", activeProfile, agentId]) as string | undefined) ?? null;
+  const updateTopLevelGuests =
+    agentId === "guests" &&
+    !doc.hasIn(["profiles", activeProfile, "guests"]) &&
+    doc.has("guests");
 
-  if (isReset) {
-    doc.deleteIn(["profiles", activeProfile, agentId]);
+  const oldModel =
+    (doc.getIn(["profiles", activeProfile, agentId]) as string | undefined) ??
+    (updateTopLevelGuests ? (doc.get("guests") as string | undefined) : undefined) ??
+    null;
+
+  const targetModel = modelString.trim();
+
+  if (updateTopLevelGuests) {
+    doc.set("guests", targetModel);
   } else {
-    doc.setIn(["profiles", activeProfile, agentId], modelString);
+    doc.setIn(["profiles", activeProfile, agentId], targetModel);
   }
 
   fs.writeFileSync(modelsPath, doc.toString(), "utf-8");
@@ -472,7 +532,7 @@ export function writeModelToActiveProfile(
   return {
     activeProfile,
     oldModel,
-    newModel: isReset ? null : modelString,
+    newModel: targetModel,
   };
 }
 
@@ -499,9 +559,13 @@ export function switchActiveProfileInModelsYaml(
 
   const targetProfile = profileName.trim();
   if (availableProfiles.length > 0 && !availableProfiles.includes(targetProfile)) {
-    throw new Error(
-      `Unknown profile '${targetProfile}'. Available profiles: ${availableProfiles.join(", ")}`,
-    );
+    const msg = `Unknown profile '${targetProfile}'. Available profiles: ${availableProfiles.join(", ")}`;
+    if (targetProfile === "opencode-free" || targetProfile === "anthropic") {
+      throw new Error(
+        `${msg} Tip: Existing ~/.uma/models.yaml files are preserved on upgrade. Run '/uma-model --reset-template' (or './install.sh --reset-models') to back up your file (.bak) and seed the 'opencode-free' and 'anthropic' profiles.`,
+      );
+    }
+    throw new Error(msg);
   }
 
   doc.set("active", targetProfile);

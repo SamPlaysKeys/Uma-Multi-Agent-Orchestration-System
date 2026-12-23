@@ -31,6 +31,8 @@ import {
   detectConfigModelConflicts,
   getUmaModelsPath,
   loadModelsFile,
+  parseModelRef,
+  resetModelsYamlToTemplate,
   resolveActiveModels,
   seedModelsYamlIfMissing,
   switchActiveProfileInModelsYaml,
@@ -50,15 +52,6 @@ const UMA_MODEL_AGENTS = [
   "biwa",
   "golshi",
   "guests",
-  "all",
-] as const;
-
-const UMA_ROSTER_ROLES = [
-  "workhorse",
-  "debugger",
-  "researcher",
-  "fast_triage",
-  "scout",
   "all",
 ] as const;
 
@@ -82,14 +75,6 @@ function resolveModelRosterScriptPath(scriptName: string): string | null {
     scriptName,
   );
   return fs.existsSync(userScript) ? userScript : null;
-}
-
-function resolveSetModelScriptPath(): string | null {
-  return resolveModelRosterScriptPath("set-agent-model.py");
-}
-
-function resolveSwapRoleScriptPath(): string | null {
-  return resolveModelRosterScriptPath("swap-agent-role.py");
 }
 
 function resolveManageSettingsScriptPath(): string | null {
@@ -1368,7 +1353,6 @@ export function buildGuestPermissions(isWritable: boolean): PermissionRuleMutabl
       { action: "subagent", resource: "*", effect: "deny" },
       { action: "set_uma_model", resource: "*", effect: "deny" },
       { action: "set_uma_profile", resource: "*", effect: "deny" },
-      { action: "swap_uma_role", resource: "*", effect: "deny" },
       { action: "set_uma_events", resource: "*", effect: "deny" },
       { action: "read", resource: "*.env", effect: "ask" },
       { action: "read", resource: "*.env.*", effect: "ask" },
@@ -1388,7 +1372,6 @@ export function buildGuestPermissions(isWritable: boolean): PermissionRuleMutabl
     { action: "subagent", resource: "*", effect: "deny" },
     { action: "set_uma_model", resource: "*", effect: "deny" },
     { action: "set_uma_profile", resource: "*", effect: "deny" },
-    { action: "swap_uma_role", resource: "*", effect: "deny" },
     { action: "set_uma_events", resource: "*", effect: "deny" },
     { action: "read", resource: "*", effect: "allow" },
     { action: "glob", resource: "*", effect: "allow" },
@@ -2157,7 +2140,7 @@ export default Plugin.define({
         editor.add({
           name: "set_uma_model",
           description:
-            "Set or reset an Umamusume agent's model override in ~/.uma/models.yaml (use model='reset' to restore baseline defaults).",
+            "Set an Umamusume agent's model override in ~/.uma/models.yaml (e.g. model='anthropic/claude-sonnet-5-5').",
           input: {
             type: "object",
             properties: {
@@ -2185,19 +2168,23 @@ export default Plugin.define({
                 `Invalid agent '${agent}'. Expected one of: ${UMA_MODEL_AGENTS.join(", ")}`,
               );
             }
-            if (!model || /[\r\n\0]/.test(model)) {
+            if (model.toLowerCase() === "reset" || model.toLowerCase() === "default") {
               throw new Error(
-                "Invalid model: expected a non-empty single-line model ID or 'reset'.",
+                "Per-agent reset is not supported. Switch profiles with '/uma-model --profile <name>' or reset the whole file with '/uma-model --reset-template'.",
+              );
+            }
+            if (!model || /[\r\n\0]/.test(model) || !parseModelRef(model)) {
+              throw new Error(
+                "Invalid model format: expected '<provider>/<model>' (e.g. 'opencode/flint-v1.1-free' or 'anthropic/claude-sonnet-5-5').",
               );
             }
 
-            const isReset = model.toLowerCase() === "reset" || model.toLowerCase() === "default";
             const targets =
               agent === "all"
                 ? ["symboli", "tracen-lounge", "spe-chan", "super-creek", "tachyon", "biwa", "golshi"]
                 : [agent];
 
-            const transitions: Array<{ agent: string; oldModel: string | null; newModel: string | null }> = [];
+            const transitions: Array<{ agent: string; oldModel: string | null; newModel: string }> = [];
             let activeProfileName = "";
 
             for (const target of targets) {
@@ -2214,11 +2201,10 @@ export default Plugin.define({
               }
             }
 
-            const actionLabel = isReset ? "reset to default" : "updated";
             const lines = [
-              `🍠 All set, Trainer! Squad model configuration ${actionLabel} in profile '${activeProfileName}':`,
+              `🍠 All set, Trainer! Squad model configuration updated in profile '${activeProfileName}':`,
               ...transitions.map(
-                (t) => `  • ${t.agent.padEnd(14)}: ${t.oldModel ?? "(unset)"} -> ${t.newModel ?? "(default)"}`,
+                (t) => `  • ${t.agent.padEnd(14)}: ${t.oldModel ?? "(unset)"} -> ${t.newModel}`,
               ),
               `✅ Config saved: ${getUmaModelsPath()} (~Spe-chan)`,
             ];
@@ -2229,7 +2215,7 @@ export default Plugin.define({
         editor.add({
           name: "set_uma_profile",
           description:
-            "Switch the active model profile in ~/.uma/models.yaml or list available profiles (use profile='list' to inspect).",
+            "Switch the active model profile in ~/.uma/models.yaml, list available profiles (use profile='list'), or reset ~/.uma/models.yaml to template (use profile='reset').",
           input: {
             type: "object",
             properties: {
@@ -2247,7 +2233,24 @@ export default Plugin.define({
             };
             const profile = typeof raw.profile === "string" ? raw.profile.trim() : "";
             if (!profile || /[\r\n\0]/.test(profile)) {
-              throw new Error("Invalid profile name: expected a non-empty string or 'list'.");
+              throw new Error("Invalid profile name: expected a non-empty string, 'list', or 'reset'.");
+            }
+
+            if (profile.toLowerCase() === "reset") {
+              const backupPath = resetModelsYamlToTemplate();
+              if (ctx.agent && typeof ctx.agent.reload === "function") {
+                try {
+                  await ctx.agent.reload();
+                } catch {
+                  // non-fatal
+                }
+              }
+              const lines = [
+                `🍠 All set, Trainer! Reset model configuration to the canonical starter template:`,
+                ...(backupPath ? [`📦 Backup saved: ${backupPath}`] : []),
+                `✅ Config saved: ${getUmaModelsPath()} (~Spe-chan)`,
+              ];
+              return { content: lines.join("\n") };
             }
 
             seedModelsYamlIfMissing();
@@ -2291,74 +2294,6 @@ export default Plugin.define({
               `✅ Config saved: ${getUmaModelsPath()} (~Spe-chan)`,
             ];
             return { content: lines.join("\n") };
-          },
-        });
-
-        editor.add({
-          name: "swap_uma_role",
-          description:
-            "Swap an Umamusume into an active capability tier role in ~/.uma/roster.json (use uma='reset' to restore baseline primaries).",
-          input: {
-            type: "object",
-            properties: {
-              role: {
-                type: "string",
-                enum: [...UMA_ROSTER_ROLES],
-              },
-              uma: {
-                type: "string",
-                minLength: 1,
-              },
-            },
-            required: ["role", "uma"],
-            additionalProperties: false,
-          },
-          execute: async (input, context) => {
-            const raw = (typeof input === "object" && input !== null ? input : {}) as {
-              role?: unknown;
-              uma?: unknown;
-            };
-            const role = typeof raw.role === "string" ? raw.role.trim() : "";
-            const uma = typeof raw.uma === "string" ? raw.uma.trim() : "";
-            if (!UMA_ROSTER_ROLES.includes(role as (typeof UMA_ROSTER_ROLES)[number])) {
-              throw new Error(
-                `Invalid role '${role}'. Expected one of: ${UMA_ROSTER_ROLES.join(", ")}`,
-              );
-            }
-            if (!uma || /[\r\n\0]/.test(uma)) {
-              throw new Error(
-                "Invalid uma: expected a non-empty single-line Uma name, alias, or 'reset'.",
-              );
-            }
-            const scriptPath = resolveSwapRoleScriptPath();
-            if (!scriptPath) {
-              throw new Error("Could not locate skills/model-roster/scripts/swap-agent-role.py");
-            }
-            try {
-              const { stdout, stderr } = await execFileAsync(
-                "python3",
-                [scriptPath, role, uma],
-                { signal: context.signal, timeout: 10_000 },
-              );
-              const output = stdout.trim() || stderr.trim() || "Updated.";
-              return { content: output };
-            } catch (err) {
-              const execErr = err as {
-                code?: unknown;
-                killed?: boolean;
-                stdout?: unknown;
-                stderr?: unknown;
-              };
-              if (!execErr.killed && typeof execErr.code === "number") {
-                const errOut =
-                  (typeof execErr.stdout === "string" ? execErr.stdout.trim() : "") ||
-                  (typeof execErr.stderr === "string" ? execErr.stderr.trim() : "");
-                if (errOut) {
-                  return { content: errOut };
-                }
-              }
-              throw err;
-            }
           },
         });
 

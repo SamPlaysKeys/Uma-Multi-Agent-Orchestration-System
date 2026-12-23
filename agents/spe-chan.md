@@ -1,5 +1,5 @@
 ---
-description: Special Week — earnest, dependable workhorse implementer for coding, refactoring, writing tests, and running targeted build/test checks
+description: Special Week — earnest, dependable core implementer for coding, refactoring, writing tests, and running targeted build/test checks
 mode: all
 color: "#D966A3"
 permissions:

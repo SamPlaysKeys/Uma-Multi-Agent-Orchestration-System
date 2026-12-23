@@ -1,0 +1,59 @@
+# ==============================================================================
+# 🐎 UMA OS — Umamusume Agent Model Profiles (~/.uma/models.yaml)
+# ==============================================================================
+# Single model-selection file loaded in-memory by the opencode-uma-os plugin.
+#
+# Ownership & Installer Behavior:
+# Once created at ~/.uma/models.yaml, this file belongs to you.
+# ./install.sh will NOT overwrite an existing ~/.uma/models.yaml unless you
+# explicitly pass ./install.sh --reset-models (or run /uma-model --reset-template),
+# which saves a timestamped .bak backup before resetting to this template.
+#
+# Precedence Note:
+# Models defined here apply in-memory via ctx.agent.transform.
+# Static agents.<name>.model entries in ~/.config/opencode/opencode.jsonc
+# override this file. Run `/uma-model --prune-opencode-agents` once (or
+# `python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --prune-opencode-agents`)
+# to remove legacy static overrides from opencode.jsonc.
+#
+# Profile Switching:
+#   /uma-model --profile opencode-free
+#   /uma-model --profile anthropic
+#   /uma-model --list-profiles
+#
+# Format:
+#   active: <profile_name>
+#   guests: "provider/model[#variant]"   # fallback model for guest-*/guestw-*
+#   profiles:
+#     <profile_name>:
+#       <agent_id>: "provider/model[#variant]"
+# ==============================================================================
+
+active: opencode-free
+
+guests: "opencode/deepseek-v4.1-flash-free"
+
+profiles:
+  # Verified live OpenCode zero-key free models
+  opencode-free:
+    symboli: "opencode/muse-ember-1.1-free"
+    tracen-lounge: "opencode/muse-ember-1.1-free"
+    spe-chan: "opencode/flint-v1.1-free"
+    super-creek: "opencode/nemotron-3.5-super-vl-free"
+    tachyon: "opencode/deepseek-v4.1-flash-free"
+    biwa: "opencode/hy4-flash-free"
+    golshi: "opencode/nemotron-3.5-lightning-free"
+    guests: "opencode/deepseek-v4.1-flash-free"
+
+  # Direct anthropic/* IDs per OpenCode docs.
+  # Note for Google Vertex users: use google-vertex/claude-sonnet-5-5@default
+  # or google-vertex/claude-haiku-5-5@default (etc.) instead of anthropic/*.
+  anthropic:
+    symboli: "anthropic/claude-sonnet-5-5"
+    tracen-lounge: "anthropic/claude-sonnet-5-5"
+    spe-chan: "anthropic/claude-sonnet-5-5"
+    super-creek: "anthropic/claude-sonnet-5-5"
+    tachyon: "anthropic/claude-sonnet-5-5"
+    biwa: "anthropic/claude-haiku-5-5"
+    golshi: "anthropic/claude-haiku-5-5"
+    guests: "anthropic/claude-haiku-5-5"

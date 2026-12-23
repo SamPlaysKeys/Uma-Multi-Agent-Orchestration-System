@@ -187,9 +187,15 @@ jobs:
               except Exception as exc:
                   errors.append(f"{f}: invalid YAML frontmatter: {exc}")
 
-          for yf in sorted(["uma-config.yaml", *glob.glob(".github/workflows/*.yml")]):
+          for yf in sorted(["examples/models.yaml", *glob.glob(".github/workflows/*.yml")]):
               try:
-                  yaml.safe_load(pathlib.Path(yf).read_text(encoding="utf-8"))
+                  parsed_yaml = yaml.safe_load(pathlib.Path(yf).read_text(encoding="utf-8"))
+                  if yf == "examples/models.yaml":
+                      if not isinstance(parsed_yaml, dict) or parsed_yaml.get("active") != "opencode-free":
+                          errors.append("examples/models.yaml must set active: opencode-free")
+                      profiles = parsed_yaml.get("profiles") if isinstance(parsed_yaml, dict) else None
+                      if not isinstance(profiles, dict) or "opencode-free" not in profiles or "anthropic" not in profiles:
+                          errors.append("examples/models.yaml must define profiles 'opencode-free' and 'anthropic'")
               except Exception as exc:
                   errors.append(f"{yf}: invalid YAML: {exc}")
 
