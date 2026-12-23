@@ -43,7 +43,7 @@ python3 ~/.config/opencode/skills/model-roster/scripts/ask-biwa.py \
 ```
 
 ### 3. `scripts/set-agent-model.py`
-Inspects, sets, or resets per-Uma models and profiles in `~/.uma/models.yaml` (preserving comments and key order), resets to `examples/models.yaml` on `--reset-template` (with `.bak`), and prunes legacy static `agents.*.model` entries from `opencode.jsonc` on `--prune-opencode-agents`.
+Inspects, sets, or switches per-Uma models and profiles in `~/.uma/models.yaml` (preserving comments and key order), resets the whole file to `examples/models.yaml` on `--reset-template` (with `.bak`), and prunes legacy static `agents.*.model` entries from `opencode.jsonc` on `--prune-opencode-agents`.
 
 ## Starter Squad Models (`examples/models.yaml`)
 | Agent | Specialty | `opencode-free` Starter | `anthropic` Starter |

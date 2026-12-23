@@ -25,82 +25,6 @@ export interface ResolvedActiveModels {
   raw: ModelsFileContent | null;
 }
 
-export const BASELINE_CORE_MODELS: Record<string, string> = {
-  symboli: "opencode/muse-ember-1.1-free",
-  "tracen-lounge": "opencode/muse-ember-1.1-free",
-  "spe-chan": "opencode/flint-v1.1-free",
-  "super-creek": "opencode/nemotron-3.5-super-vl-free",
-  tachyon: "opencode/deepseek-v4.1-flash-free",
-  biwa: "opencode/hy4-flash-free",
-  golshi: "opencode/nemotron-3.5-lightning-free",
-};
-
-export const ANTHROPIC_PRESET_MODELS: Record<string, string> = {
-  symboli: "anthropic/claude-sonnet-5-5",
-  "tracen-lounge": "anthropic/claude-sonnet-5-5",
-  "spe-chan": "anthropic/claude-sonnet-5-5",
-  "super-creek": "anthropic/claude-sonnet-5-5",
-  tachyon: "anthropic/claude-sonnet-5-5",
-  biwa: "anthropic/claude-haiku-5-5",
-  golshi: "anthropic/claude-haiku-5-5",
-  guests: "anthropic/claude-haiku-5-5",
-};
-
-export const DEFAULT_GUEST_MODEL = "opencode/deepseek-v4.1-flash-free";
-
-/**
- * Legacy v1.1.0 'frugal' profile default model table (Google Vertex IDs).
- * Preserved so `reset` inside a legacy models.yaml restores the exact model
- * that shipped with v1.1.0 instead of silently rewriting to a new baseline.
- */
-export const LEGACY_FRUGAL_MODELS: Record<string, string> = {
-  symboli: "google-vertex/gemini-4-carbon",
-  "tracen-lounge": "google-vertex/gemini-4-carbon",
-  "spe-chan": "google-vertex/gemini-4-hydrogen",
-  "super-creek": "google-vertex/gemini-4-carbon",
-  tachyon: "google-vertex/gemini-4-carbon",
-  biwa: "google-vertex/gemini-3.5-flash-lite",
-  golshi: "google-vertex/gemini-3.8-flash",
-  guests: "google-vertex/gemini-3.8-flash",
-};
-
-/**
- * Legacy v1.1.0 'full' and 'current' profile default model table (Google Vertex IDs).
- * `full` and `current` shared the same defaults in v1.1.0.
- */
-export const LEGACY_FULL_MODELS: Record<string, string> = {
-  symboli: "google-vertex/claude-sonnet-5-5@default",
-  "tracen-lounge": "google-vertex/claude-sonnet-5-5@default",
-  "spe-chan": "google-vertex/gemini-4-hydrogen",
-  "super-creek": "google-vertex/claude-sonnet-5-5@default",
-  tachyon: "google-vertex/claude-sonnet-5-5@default",
-  biwa: "google-vertex/gemini-3.5-flash-lite",
-  golshi: "google-vertex/gemini-3.8-flash",
-  guests: "google-vertex/gemini-3.8-flash",
-};
-
-export function getDefaultModelForProfile(
-  agentId: string,
-  profileName: string = "opencode-free",
-): string | null {
-  if (profileName === "anthropic") {
-    return ANTHROPIC_PRESET_MODELS[agentId] ?? null;
-  }
-  if (profileName === "frugal") {
-    return LEGACY_FRUGAL_MODELS[agentId] ?? null;
-  }
-  if (profileName === "full" || profileName === "current") {
-    return LEGACY_FULL_MODELS[agentId] ?? null;
-  }
-  // "opencode-free" and any custom user profile fall back to the baseline
-  // defaults so a `reset` always restores a valid model string and never
-  // deletes the agent key or yields an "unset" placeholder.
-  if (agentId === "guests") {
-    return DEFAULT_GUEST_MODEL;
-  }
-  return BASELINE_CORE_MODELS[agentId] ?? null;
-}
-
 export function getUmaHomeDir(): string {
   const env = process.env.UMA_HOME?.trim();
   if (env) {
@@ -508,15 +432,65 @@ export function seedModelsYamlIfMissing(modelsPath: string = getUmaModelsPath())
 }
 
 /**
- * Updates or resets an agent's model in models.yaml's active profile using parseDocument
+ * Formats a Date object into YYYYMMDD_HHMMSS for backup filenames.
+ */
+function formatTimestamp(d = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  const mm = pad(d.getMonth() + 1);
+  const dd = pad(d.getDate());
+  const hh = pad(d.getHours());
+  const min = pad(d.getMinutes());
+  const ss = pad(d.getSeconds());
+  return `${yyyy}${mm}${dd}_${hh}${min}${ss}`;
+}
+
+/**
+ * Resets ~/.uma/models.yaml to the canonical starter template, saving a timestamped
+ * backup (.bak.YYYYMMDD_HHMMSS) first if the file already exists.
+ */
+export function resetModelsYamlToTemplate(modelsPath: string = getUmaModelsPath()): string | null {
+  let backupPath: string | null = null;
+  if (fs.existsSync(modelsPath)) {
+    const dir = path.dirname(modelsPath);
+    const base = path.basename(modelsPath);
+    backupPath = path.join(dir, `${base}.bak.${formatTimestamp()}`);
+    fs.copyFileSync(modelsPath, backupPath);
+  }
+  const dir = path.dirname(modelsPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const template = resolveInitialModelsYamlTemplate();
+  fs.writeFileSync(modelsPath, template, "utf-8");
+  clearModelsFileCache();
+  return backupPath;
+}
+
+/**
+ * Updates an agent's model in models.yaml's active profile using parseDocument
  * to preserve comments and layout.
  */
 export function writeModelToActiveProfile(
   agentId: string,
   modelString: string,
   modelsPath: string = getUmaModelsPath(),
-): { activeProfile: string; oldModel: string | null; newModel: string | null } {
+): { activeProfile: string; oldModel: string | null; newModel: string } {
   seedModelsYamlIfMissing(modelsPath);
+
+  const isReset = modelString.toLowerCase() === "reset" || modelString.toLowerCase() === "default";
+  if (isReset) {
+    throw new Error(
+      "Per-agent reset is not supported. Switch profiles with '/uma-model --profile <name>' or reset the whole file with '/uma-model --reset-template'.",
+    );
+  }
+
+  const parsed = parseModelRef(modelString);
+  if (!parsed) {
+    throw new Error(
+      "Invalid model format: expected '<provider>/<model>' (e.g. 'opencode/flint-v1.1-free' or 'anthropic/claude-sonnet-5-5').",
+    );
+  }
 
   const text = fs.readFileSync(modelsPath, "utf-8");
   const doc = parseDocument(text);
@@ -534,7 +508,6 @@ export function writeModelToActiveProfile(
     profilesNode = doc.get("profiles");
   }
 
-  const isReset = modelString.toLowerCase() === "reset" || modelString.toLowerCase() === "default";
   const updateTopLevelGuests =
     agentId === "guests" &&
     !doc.hasIn(["profiles", activeProfile, "guests"]) &&
@@ -545,13 +518,9 @@ export function writeModelToActiveProfile(
     (updateTopLevelGuests ? (doc.get("guests") as string | undefined) : undefined) ??
     null;
 
-  const targetModel = isReset ? getDefaultModelForProfile(agentId, activeProfile) : modelString;
+  const targetModel = modelString.trim();
 
-  if (targetModel === null) {
-    if (!updateTopLevelGuests) {
-      doc.deleteIn(["profiles", activeProfile, agentId]);
-    }
-  } else if (updateTopLevelGuests) {
+  if (updateTopLevelGuests) {
     doc.set("guests", targetModel);
   } else {
     doc.setIn(["profiles", activeProfile, agentId], targetModel);

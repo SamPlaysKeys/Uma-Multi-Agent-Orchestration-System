@@ -1991,3 +1991,73 @@ test("F9 & F10: temp-dir malformed fixture resilience and sanitizeInlineText on 
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test("set_uma_model and set_uma_profile tools execute correctly, reject per-agent reset, and support profile reset", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-tools-exec-test-"));
+  const prevUmaHome = process.env.UMA_HOME;
+  const prevModelsPath = process.env.UMA_MODELS_PATH;
+  const prevConfigPath = process.env.OPENCODE_CONFIG_PATH;
+  process.env.UMA_HOME = tmpDir;
+  process.env.UMA_MODELS_PATH = path.join(tmpDir, "models.yaml");
+  process.env.OPENCODE_CONFIG_PATH = path.join(tmpDir, "opencode.jsonc");
+
+  try {
+    const tools = new Map();
+    await pluginDefault.setup({
+      session: { hook: async () => {} },
+      agent: { transform: async () => {} },
+      tool: {
+        hook: async () => {},
+        transform: async (cb) => {
+          cb({
+            add: (toolDef) => tools.set(toolDef.name, toolDef),
+          });
+        },
+      },
+    });
+
+    const setModel = tools.get("set_uma_model");
+    const setProfile = tools.get("set_uma_profile");
+    assert.ok(setModel);
+    assert.ok(setProfile);
+
+    // Reject per-agent reset
+    await assert.rejects(
+      async () => setModel.execute({ agent: "spe-chan", model: "reset" }),
+      /Per-agent reset is not supported.*--reset-template/,
+    );
+    await assert.rejects(
+      async () => setModel.execute({ agent: "spe-chan", model: "default" }),
+      /Per-agent reset is not supported.*--reset-template/,
+    );
+
+    // Reject invalid model format
+    await assert.rejects(
+      async () => setModel.execute({ agent: "spe-chan", model: "invalid_format_no_slash" }),
+      /Invalid model format/,
+    );
+
+    // Update model on agent
+    const updateRes = await setModel.execute({ agent: "spe-chan", model: "anthropic/claude-sonnet-5-5" });
+    assert.ok(updateRes.content.includes("anthropic/claude-sonnet-5-5"));
+
+    // Profile list
+    const listRes = await setProfile.execute({ profile: "list" });
+    assert.ok(listRes.content.includes("opencode-free (active)"));
+    assert.ok(listRes.content.includes("anthropic"));
+
+    // Profile reset: backs up and restores template
+    const resetRes = await setProfile.execute({ profile: "reset" });
+    assert.ok(resetRes.content.includes("Reset model configuration to the canonical starter template"));
+    const backups = fs.readdirSync(tmpDir).filter((f) => f.includes("models.yaml.bak."));
+    assert.equal(backups.length, 1);
+  } finally {
+    if (prevUmaHome === undefined) delete process.env.UMA_HOME;
+    else process.env.UMA_HOME = prevUmaHome;
+    if (prevModelsPath === undefined) delete process.env.UMA_MODELS_PATH;
+    else process.env.UMA_MODELS_PATH = prevModelsPath;
+    if (prevConfigPath === undefined) delete process.env.OPENCODE_CONFIG_PATH;
+    else process.env.OPENCODE_CONFIG_PATH = prevConfigPath;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

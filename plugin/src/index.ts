@@ -31,6 +31,8 @@ import {
   detectConfigModelConflicts,
   getUmaModelsPath,
   loadModelsFile,
+  parseModelRef,
+  resetModelsYamlToTemplate,
   resolveActiveModels,
   seedModelsYamlIfMissing,
   switchActiveProfileInModelsYaml,
@@ -2138,7 +2140,7 @@ export default Plugin.define({
         editor.add({
           name: "set_uma_model",
           description:
-            "Set or reset an Umamusume agent's model override in ~/.uma/models.yaml (use model='reset' to restore baseline defaults).",
+            "Set an Umamusume agent's model override in ~/.uma/models.yaml (e.g. model='anthropic/claude-sonnet-5-5').",
           input: {
             type: "object",
             properties: {
@@ -2166,19 +2168,23 @@ export default Plugin.define({
                 `Invalid agent '${agent}'. Expected one of: ${UMA_MODEL_AGENTS.join(", ")}`,
               );
             }
-            if (!model || /[\r\n\0]/.test(model)) {
+            if (model.toLowerCase() === "reset" || model.toLowerCase() === "default") {
               throw new Error(
-                "Invalid model: expected a non-empty single-line model ID or 'reset'.",
+                "Per-agent reset is not supported. Switch profiles with '/uma-model --profile <name>' or reset the whole file with '/uma-model --reset-template'.",
+              );
+            }
+            if (!model || /[\r\n\0]/.test(model) || !parseModelRef(model)) {
+              throw new Error(
+                "Invalid model format: expected '<provider>/<model>' (e.g. 'opencode/flint-v1.1-free' or 'anthropic/claude-sonnet-5-5').",
               );
             }
 
-            const isReset = model.toLowerCase() === "reset" || model.toLowerCase() === "default";
             const targets =
               agent === "all"
                 ? ["symboli", "tracen-lounge", "spe-chan", "super-creek", "tachyon", "biwa", "golshi"]
                 : [agent];
 
-            const transitions: Array<{ agent: string; oldModel: string | null; newModel: string | null }> = [];
+            const transitions: Array<{ agent: string; oldModel: string | null; newModel: string }> = [];
             let activeProfileName = "";
 
             for (const target of targets) {
@@ -2195,11 +2201,10 @@ export default Plugin.define({
               }
             }
 
-            const actionLabel = isReset ? "reset to default" : "updated";
             const lines = [
-              `🍠 All set, Trainer! Squad model configuration ${actionLabel} in profile '${activeProfileName}':`,
+              `🍠 All set, Trainer! Squad model configuration updated in profile '${activeProfileName}':`,
               ...transitions.map(
-                (t) => `  • ${t.agent.padEnd(14)}: ${t.oldModel ?? "(unset)"} -> ${t.newModel ?? "(default)"}`,
+                (t) => `  • ${t.agent.padEnd(14)}: ${t.oldModel ?? "(unset)"} -> ${t.newModel}`,
               ),
               `✅ Config saved: ${getUmaModelsPath()} (~Spe-chan)`,
             ];
@@ -2210,7 +2215,7 @@ export default Plugin.define({
         editor.add({
           name: "set_uma_profile",
           description:
-            "Switch the active model profile in ~/.uma/models.yaml or list available profiles (use profile='list' to inspect).",
+            "Switch the active model profile in ~/.uma/models.yaml, list available profiles (use profile='list'), or reset ~/.uma/models.yaml to template (use profile='reset').",
           input: {
             type: "object",
             properties: {
@@ -2228,7 +2233,24 @@ export default Plugin.define({
             };
             const profile = typeof raw.profile === "string" ? raw.profile.trim() : "";
             if (!profile || /[\r\n\0]/.test(profile)) {
-              throw new Error("Invalid profile name: expected a non-empty string or 'list'.");
+              throw new Error("Invalid profile name: expected a non-empty string, 'list', or 'reset'.");
+            }
+
+            if (profile.toLowerCase() === "reset") {
+              const backupPath = resetModelsYamlToTemplate();
+              if (ctx.agent && typeof ctx.agent.reload === "function") {
+                try {
+                  await ctx.agent.reload();
+                } catch {
+                  // non-fatal
+                }
+              }
+              const lines = [
+                `🍠 All set, Trainer! Reset model configuration to the canonical starter template:`,
+                ...(backupPath ? [`📦 Backup saved: ${backupPath}`] : []),
+                `✅ Config saved: ${getUmaModelsPath()} (~Spe-chan)`,
+              ];
+              return { content: lines.join("\n") };
             }
 
             seedModelsYamlIfMissing();

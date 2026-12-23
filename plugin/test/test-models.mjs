@@ -5,17 +5,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import {
-  ANTHROPIC_PRESET_MODELS,
-  BASELINE_CORE_MODELS,
-  DEFAULT_GUEST_MODEL,
   INITIAL_MODELS_YAML_TEMPLATE,
-  LEGACY_FRUGAL_MODELS,
-  LEGACY_FULL_MODELS,
   clearModelsFileCache,
   detectConfigModelConflicts,
-  getDefaultModelForProfile,
   loadModelsFile,
   parseModelRef,
+  resetModelsYamlToTemplate,
   resolveActiveModels,
   resolveInitialModelsYamlTemplate,
   seedModelsYamlIfMissing,
@@ -198,11 +193,11 @@ test("seedModelsYamlIfMissing seeds canonical template once and never overwrites
     assert.equal(INITIAL_MODELS_YAML_TEMPLATE, canonical);
     assert.ok(content.includes("# =============================================================================="));
     assert.ok(content.includes("active: opencode-free"));
-    assert.ok(content.includes(`guests: "${DEFAULT_GUEST_MODEL}"`));
+    assert.ok(content.includes('guests: "opencode/deepseek-v4.1-flash-free"'));
     assert.ok(content.includes("opencode-free:"));
     assert.ok(content.includes("anthropic:"));
-    assert.ok(content.includes(`spe-chan: "${BASELINE_CORE_MODELS["spe-chan"]}"`));
-    assert.ok(content.includes(`biwa: "${ANTHROPIC_PRESET_MODELS.biwa}"`));
+    assert.ok(content.includes('spe-chan: "opencode/flint-v1.1-free"'));
+    assert.ok(content.includes('biwa: "anthropic/claude-haiku-5-5"'));
 
     // Modify user file and verify second call is a strict no-op
     const customContent = `${content}\n# User customization\n`;
@@ -214,7 +209,7 @@ test("seedModelsYamlIfMissing seeds canonical template once and never overwrites
   }
 });
 
-test("writeModelToActiveProfile and switchActiveProfileInModelsYaml preserve YAML comments and restore profile defaults", () => {
+test("writeModelToActiveProfile and switchActiveProfileInModelsYaml preserve YAML comments and reject per-agent reset", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-models-write-test-"));
   try {
     const modelsPath = path.join(tmpDir, "models.yaml");
@@ -248,12 +243,21 @@ test("writeModelToActiveProfile and switchActiveProfileInModelsYaml preserve YAM
     assert.ok(text.includes("# Free profile comment"));
     assert.ok(text.includes("opencode/deepseek-v4.1-flash-free"));
 
-    // Reset spe-chan in opencode-free profile restores opencode-free baseline
-    const resetRes = writeModelToActiveProfile("spe-chan", "reset", modelsPath);
-    assert.equal(resetRes.newModel, BASELINE_CORE_MODELS["spe-chan"]);
-    assert.equal(getDefaultModelForProfile("spe-chan", "opencode-free"), BASELINE_CORE_MODELS["spe-chan"]);
-    const loadedFree = loadModelsFile(modelsPath);
-    assert.equal(loadedFree.profiles["opencode-free"]["spe-chan"], BASELINE_CORE_MODELS["spe-chan"]);
+    // Per-agent reset is rejected with clear error message
+    assert.throws(
+      () => writeModelToActiveProfile("spe-chan", "reset", modelsPath),
+      /Per-agent reset is not supported.*--reset-template/,
+    );
+    assert.throws(
+      () => writeModelToActiveProfile("spe-chan", "default", modelsPath),
+      /Per-agent reset is not supported.*--reset-template/,
+    );
+
+    // Invalid model format without slash is rejected
+    assert.throws(
+      () => writeModelToActiveProfile("spe-chan", "invalid_no_slash", modelsPath),
+      /Invalid model format: expected '<provider>\/<model>'/,
+    );
 
     // Switch active profile to anthropic
     const switchRes = switchActiveProfileInModelsYaml("anthropic", modelsPath);
@@ -261,12 +265,6 @@ test("writeModelToActiveProfile and switchActiveProfileInModelsYaml preserve YAM
     assert.equal(switchRes.previousProfile, "opencode-free");
     text = fs.readFileSync(modelsPath, "utf-8");
     assert.ok(text.includes("active: anthropic"));
-
-    // Reset biwa in anthropic profile restores anthropic baseline
-    const resetAnthropicRes = writeModelToActiveProfile("biwa", "reset", modelsPath);
-    assert.equal(resetAnthropicRes.newModel, ANTHROPIC_PRESET_MODELS.biwa);
-    const loadedAnthropic = loadModelsFile(modelsPath);
-    assert.equal(loadedAnthropic.profiles.anthropic.biwa, ANTHROPIC_PRESET_MODELS.biwa);
 
     // Unknown profile throws with available list
     assert.throws(
@@ -375,79 +373,56 @@ test("guest agents receive default guest model from models.yaml on registration"
   }
 });
 
-test("legacy v1.1.0 profile defaults resolve correctly for all squad members and guests", () => {
-  // 'frugal' uses legacy Google Vertex defaults
-  assert.equal(getDefaultModelForProfile("symboli", "frugal"), LEGACY_FRUGAL_MODELS.symboli);
-  assert.equal(
-    getDefaultModelForProfile("tracen-lounge", "frugal"),
-    LEGACY_FRUGAL_MODELS["tracen-lounge"],
-  );
-  assert.equal(getDefaultModelForProfile("spe-chan", "frugal"), LEGACY_FRUGAL_MODELS["spe-chan"]);
-  assert.equal(
-    getDefaultModelForProfile("super-creek", "frugal"),
-    LEGACY_FRUGAL_MODELS["super-creek"],
-  );
-  assert.equal(getDefaultModelForProfile("tachyon", "frugal"), LEGACY_FRUGAL_MODELS.tachyon);
-  assert.equal(getDefaultModelForProfile("biwa", "frugal"), LEGACY_FRUGAL_MODELS.biwa);
-  assert.equal(getDefaultModelForProfile("golshi", "frugal"), LEGACY_FRUGAL_MODELS.golshi);
-  assert.equal(getDefaultModelForProfile("guests", "frugal"), LEGACY_FRUGAL_MODELS.guests);
+test("resetModelsYamlToTemplate creates timestamped backup and restores canonical template", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-models-reset-template-test-"));
+  try {
+    const modelsPath = path.join(tmpDir, "models.yaml");
+    const customContent = [
+      "active: mycustom",
+      'guests: "anthropic/claude-haiku-5-5"',
+      "profiles:",
+      "  mycustom:",
+      '    spe-chan: "anthropic/claude-sonnet-5-5"',
+    ].join("\n");
+    fs.writeFileSync(modelsPath, customContent, "utf-8");
 
-  // 'full' and 'current' use the legacy full/current defaults
-  assert.equal(getDefaultModelForProfile("symboli", "full"), LEGACY_FULL_MODELS.symboli);
-  assert.equal(
-    getDefaultModelForProfile("tracen-lounge", "current"),
-    LEGACY_FULL_MODELS["tracen-lounge"],
-  );
-  assert.equal(getDefaultModelForProfile("spe-chan", "full"), LEGACY_FULL_MODELS["spe-chan"]);
-  assert.equal(
-    getDefaultModelForProfile("super-creek", "current"),
-    LEGACY_FULL_MODELS["super-creek"],
-  );
-  assert.equal(getDefaultModelForProfile("tachyon", "full"), LEGACY_FULL_MODELS.tachyon);
-  assert.equal(getDefaultModelForProfile("biwa", "current"), LEGACY_FULL_MODELS.biwa);
-  assert.equal(getDefaultModelForProfile("golshi", "full"), LEGACY_FULL_MODELS.golshi);
-  assert.equal(getDefaultModelForProfile("guests", "current"), LEGACY_FULL_MODELS.guests);
+    const backupPath = resetModelsYamlToTemplate(modelsPath);
+    assert.ok(backupPath);
+    assert.ok(fs.existsSync(backupPath));
+    assert.equal(fs.readFileSync(backupPath, "utf-8"), customContent);
 
-  // Spot-check exact expected strings per the legacy tables
-  assert.equal(getDefaultModelForProfile("spe-chan", "frugal"), "google-vertex/gemini-4-hydrogen");
-  assert.equal(getDefaultModelForProfile("symboli", "frugal"), "google-vertex/gemini-4-carbon");
-  assert.equal(
-    getDefaultModelForProfile("symboli", "full"),
-    "google-vertex/claude-sonnet-5-5@default",
-  );
-  assert.equal(getDefaultModelForProfile("guests", "full"), "google-vertex/gemini-3.8-flash");
+    const resetContent = fs.readFileSync(modelsPath, "utf-8");
+    assert.equal(resetContent, resolveInitialModelsYamlTemplate());
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
-test("custom unknown profiles fall back to opencode-free baseline defaults on reset", () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-models-custom-profile-test-"));
+test("switchActiveProfileInModelsYaml switches to any profile in models.yaml", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-models-switch-custom-test-"));
   try {
     const modelsPath = path.join(tmpDir, "models.yaml");
     fs.writeFileSync(
       modelsPath,
       [
-        "active: mycustom",
+        "active: frugal",
         'guests: "opencode/deepseek-v4.1-flash-free"',
         "profiles:",
-        "  mycustom:",
-        '    spe-chan: "anthropic/claude-sonnet-5-5"',
-        '    guests: "anthropic/claude-haiku-5-5"',
+        "  frugal:",
+        '    spe-chan: "google-vertex/gemini-4-hydrogen"',
+        "  custom-fast:",
+        '    spe-chan: "anthropic/claude-3-5-haiku"',
       ].join("\n"),
       "utf-8",
     );
 
-    // Reset in an unknown/custom profile restores opencode-free baseline (never null / 'unset')
-    const resetRes = writeModelToActiveProfile("spe-chan", "reset", modelsPath);
-    assert.equal(resetRes.activeProfile, "mycustom");
-    assert.equal(resetRes.newModel, BASELINE_CORE_MODELS["spe-chan"]);
-    const loaded = loadModelsFile(modelsPath);
-    assert.equal(
-      loaded.profiles.mycustom["spe-chan"],
-      BASELINE_CORE_MODELS["spe-chan"],
-    );
+    const switchRes = switchActiveProfileInModelsYaml("custom-fast", modelsPath);
+    assert.equal(switchRes.activeProfile, "custom-fast");
+    assert.equal(switchRes.previousProfile, "frugal");
+    assert.deepEqual(switchRes.availableProfiles.sort(), ["custom-fast", "frugal"]);
 
-    // guests reset also never returns null and restores the default guest model
-    const guestReset = writeModelToActiveProfile("guests", "reset", modelsPath);
-    assert.equal(guestReset.newModel, DEFAULT_GUEST_MODEL);
+    const loaded = loadModelsFile(modelsPath);
+    assert.equal(loaded.active, "custom-fast");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

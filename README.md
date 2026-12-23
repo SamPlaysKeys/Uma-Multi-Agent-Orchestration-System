@@ -240,9 +240,9 @@ Interactive slash commands available directly in the OpenCode chat prompt:
 
 | Command | Arguments / Options | Description | Notes |
 | :--- | :--- | :--- | :--- |
-| `/uma-model` | `<agent\|guests\|all> <provider/model\|reset>` | View or override model assignments in `~/.uma/models.yaml`'s active profile. | Aliases: `rudolf`, `lounge`, `spe`, `creek`, `gship` (also `goldship`, `guest`). **Note:** the slash command passes only the first two arguments (`$1 $2`). |
-| `/uma-model` | `--profile <name>` | Switch the active model profile in `~/.uma/models.yaml`. | E.g. `/uma-model --profile opencode-free` or `/uma-model --profile anthropic`. |
-| `/uma-model` | `--list-profiles` | List all available profiles and indicate which profile is active. | Profiles live in `~/.uma/models.yaml`. |
+| `/uma-model` | `<agent\|guests\|all> <provider/model>` | View or override model assignments in `~/.uma/models.yaml`'s active profile. | Aliases: `rudolf`, `lounge`, `spe`, `creek`, `gship` (also `goldship`, `guest`). **Note:** the slash command passes only the first two arguments (`$1 $2`). |
+| `/uma-model` | `--profile [<name>]` | List all profiles (no arg) or switch active model profile to `<name>` in `~/.uma/models.yaml`. | E.g. `/uma-model --profile` (list) or `/uma-model --profile anthropic` (switch). |
+| `/uma-model` | `--list-profiles` | List all available profiles and indicate which profile is active. | Alias for `/uma-model --profile`. |
 | `/uma-model` | `--reset-template` | Back up `~/.uma/models.yaml` (`.bak.<timestamp>`) and reset to `examples/models.yaml`. | Never runs automatically unless explicitly requested. |
 | `/uma-model` | `--prune-opencode-agents` | One-time migration: strip static `agents.*.model` overrides from `opencode.jsonc`. | Creates a timestamped `.bak` backup first. |
 | `/uma-events` | `[on\|off\|toggle\|status\|reset]` | Configure or toggle realtime campus time-of-day and ambient events. | Executes `manage-uma-settings.py events $1` against `~/.uma/settings.json`. |
@@ -256,8 +256,8 @@ Tools registered by the `opencode-uma-os` plugin for in-session model execution:
 
 | Tool Name | Parameters | Description |
 | :--- | :--- | :--- |
-| `set_uma_model` | `agent: string`, `model: string` | Sets or resets an agent's model override in `~/.uma/models.yaml`'s active profile (`model: "reset"` restores that profile's starter default). Valid agents: `symboli`, `tracen-lounge`, `spe-chan`, `super-creek`, `tachyon`, `biwa`, `golshi`, `guests`, `all`. |
-| `set_uma_profile` | `profile: string` | Switches the active model profile in `~/.uma/models.yaml`. Pass `profile: "list"` (or `"status"`) to inspect available profiles without switching. |
+| `set_uma_model` | `agent: string`, `model: string` | Sets an agent's model override in `~/.uma/models.yaml`'s active profile (e.g. `model: "anthropic/claude-sonnet-5-5"`). Valid agents: `symboli`, `tracen-lounge`, `spe-chan`, `super-creek`, `tachyon`, `biwa`, `golshi`, `guests`, `all`. |
+| `set_uma_profile` | `profile: string` | Switches the active model profile in `~/.uma/models.yaml` or lists available profiles (`profile: "list"`). Pass `profile: "reset"` to back up and reset `models.yaml` to the starter template. |
 | `set_uma_events` | `action: string` | Configures or toggles campus events in `~/.uma/settings.json` (`"on"`, `"off"`, `"toggle"`, `"status"`, `"reset"`). |
 
 > **🔒 Guest Permission Guardrail**: Visiting guest subagents (`guest-*` and `guestw-*`) are explicitly **denied** access to all three tools above (`set_uma_model`, `set_uma_profile`, `set_uma_events`). Only core squad members can reconfigure system settings.
@@ -268,7 +268,7 @@ Standalone CLI utilities located in `skills/model-roster/scripts/` and `scripts/
 
 | Script | Positional Arguments / Subcommands | Options & Flags | Environment Overrides |
 | :--- | :--- | :--- | :--- |
-| `skills/model-roster/scripts/set-agent-model.py` | `<agent\|guests\|all> <model\|reset>` (no args = status card; 1 arg = agent query) | `--profile <name>`<br>`--list-profiles`<br>`--reset-template`<br>`--prune-opencode-agents` | `UMA_HOME`<br>`UMA_MODELS_PATH`<br>`OPENCODE_CONFIG_PATH` |
+| `skills/model-roster/scripts/set-agent-model.py` | `<agent\|guests\|all> <model>` (no args = status card; 1 arg = agent query) | `--profile [<name>]`<br>`--list-profiles`<br>`--reset-template`<br>`--prune-opencode-agents` | `UMA_HOME`<br>`UMA_MODELS_PATH`<br>`OPENCODE_CONFIG_PATH` |
 | `skills/model-roster/scripts/manage-uma-settings.py` | `show` \| `status`<br>`reset`<br>`events [on\|off\|toggle\|status\|reset]`<br>`cameos [on\|off\|toggle\|status\|reset]` | *(none)* | `UMA_SETTINGS_PATH` |
 | `skills/model-roster/scripts/discover-models.py` | *(none)* | `--json` (dumps machine-readable model and provider summary) | `LMS_BIN` (path to `lms` CLI) |
 | `skills/model-roster/scripts/ask-biwa.py` | *(none)* | `--check` (verify decision server availability)<br>`--input` / `--state <text>` (task context)<br>`--question <json>` (structured query)<br>`--model <id>` (explicit decision model)<br>`--url <url>` (explicit server endpoint) | `STARTLUX_URL` |
@@ -312,9 +312,9 @@ Once installed, start OpenCode and jump right in:
   ```
 - **Switch Agent Models, Profiles & Toggle Campus Events**:
   ```text
-  /uma-model                    # Show current roster models & defaults
+  /uma-model                    # Show current roster models
+  /uma-model --profile          # List all available profiles in models.yaml
   /uma-model --profile anthropic # Switch to the anthropic starter profile
-  /uma-model spe-chan reset     # Restore Spe-chan's active profile default
   /uma-events toggle            # Toggle realtime time-of-day campus events
   ```
 
@@ -338,7 +338,7 @@ UMA OS manages agent models directly per Uma (`symboli`, `tracen-lounge`, `spe-c
 
 - **User-Owned Once Seeded**: `./install.sh` creates `~/.uma/models.yaml` only if it does not exist yet. Re-running `./install.sh` never overwrites your file unless you explicitly pass `./install.sh --reset-models` (or `/uma-model --reset-template`), both of which save a timestamped `.bak` backup first.
 - **Starter Profiles**: Comes with two ready-to-use profiles out of the box—`opencode-free` (verified live OpenCode zero-key free models, active by default) and `anthropic` (direct `anthropic/*` IDs, with comments noting `google-vertex/claude-...@default` for Vertex users)—and you can freely add your own profiles for Aperture, LM Studio, Ollama, or any other provider.
-- **Legacy v1.1.0 Profiles Preserved**: Existing `v1.1.0` files (with `current`, `frugal`, `full` profiles using Google Vertex IDs) are never overwritten or rewritten, and `reset` keeps restoring those exact legacy Vertex defaults. To adopt the `opencode-free`/`anthropic` starter profiles, run `./install.sh --reset-models` (or `/uma-model --reset-template`) to back up your file (`.bak`) and seed the new template—see `UPDATING.md`.
+- **Legacy v1.1.0 Profiles Preserved**: Existing `v1.1.0` files (with `current`, `frugal`, `full` profiles using Google Vertex IDs) are never overwritten or rewritten. To adopt the `opencode-free`/`anthropic` starter profiles, run `./install.sh --reset-models` (or `/uma-model --reset-template`) to back up your file (`.bak`) and seed the new template—see `UPDATING.md`.
 
 #### Schema & Profiles
 ```yaml
@@ -393,13 +393,14 @@ Because **`opencode.jsonc` always wins over in-memory transforms**, static `agen
 #### Profile Management
 Switch profiles or inspect available choices at any time:
 ```bash
+/uma-model --profile             # List all available profiles in models.yaml
 /uma-model --profile anthropic   # Switch active profile to anthropic
-/uma-model --list-profiles       # List available profiles in models.yaml
 /uma-model --reset-template      # Back up & restore examples/models.yaml starter template
 ```
 Or via the native `set_uma_profile` plugin tool:
 - `set_uma_profile({ profile: "anthropic" })`
 - `set_uma_profile({ profile: "list" })`
+- `set_uma_profile({ profile: "reset" })`
 
 > **Note on Live Reload**: The plugin uses `statSync` mtime caching so file edits reload whenever transforms replay, but live in-memory reload during a running server session remains untested. Restarting OpenCode or opening a new chat guarantees updated models take effect.
 
@@ -410,21 +411,21 @@ Need to swap a squadmate's model mid-workflow? You have two equivalent ways—bo
 1. **Slash Command (`/uma-model`)**:
    ```text
    /uma-model                                              # Inspect all 7 agents, guests & active profile
-   /uma-model spe-chan                                     # Inspect Spe-chan's current & starter model
+   /uma-model spe-chan                                     # Inspect Spe-chan's current model
    /uma-model golshi opencode/nemotron-3.5-lightning-free  # Override Gold Ship in the active profile
    /uma-model guests anthropic/claude-haiku-5-5            # Update the guest subagent model
    /uma-model all anthropic/claude-sonnet-5-5              # Switch the entire squad at once
-   /uma-model spe-chan reset                               # Restore Spe-chan's active profile starter default
+   /uma-model --profile                                    # List all available profiles
    /uma-model --profile anthropic                          # Switch active profile to 'anthropic'
-   /uma-model --list-profiles                              # List all available profiles
    /uma-model --reset-template                             # Back up & reset to examples/models.yaml
    /uma-model --prune-opencode-agents                      # Remove legacy static overrides from opencode.jsonc
    ```
    Supports convenient aliases: `rudolf` → `symboli`, `lounge` → `tracen-lounge`, `spe` → `spe-chan`, `creek` → `super-creek`, and `gship` / `goldship` → `golshi`.
+   *(Note: Per-agent reset is not supported. Switch profiles with `/uma-model --profile <name>` or reset the whole file with `/uma-model --reset-template`.)*
 2. **Native Plugin Tools (`set_uma_model`, `set_uma_profile`, `set_uma_events`)**:
    Agents can also invoke the native tools exposed by `opencode-uma-os`:
-   - `set_uma_model`: `{ agent, model }` (writes to `~/.uma/models.yaml`'s active profile; `model: "reset"` restores that profile's starter default).
-   - `set_uma_profile`: `{ profile }` (switches `active:` in `~/.uma/models.yaml` or lists profiles with `"list"`).
+   - `set_uma_model`: `{ agent, model }` (writes to `~/.uma/models.yaml`'s active profile; format must be `<provider>/<model>`).
+   - `set_uma_profile`: `{ profile }` (switches `active:` in `~/.uma/models.yaml`, lists profiles with `"list"`, or resets the whole file with `"reset"`).
    - `set_uma_events`: `{ action }` (`on`, `off`, `toggle`, `status`, `reset` in `~/.uma/settings.json`).
 
 ### 🔍 Model Discovery & Local LM Studio Triage (`skills/model-roster`)
