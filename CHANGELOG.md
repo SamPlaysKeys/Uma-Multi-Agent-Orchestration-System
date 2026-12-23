@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-23
+
+### Breaking
+- Removed `uma-config.yaml`, `scripts/configure.py`, and the `install.sh --configure`/`-i`/`--setup` flags; provider presets and capability-tier configuration are gone.
+- Removed the `swap_uma_role` plugin tool, the `/uma-swap` command, `skills/model-roster/scripts/swap-agent-role.py`, and `~/.uma/roster.json` capability-tier role swapping.
+- Removed per-agent `reset`/`default` from `set_uma_model`; invalid model references are now rejected instead of silently reset.
+- Changed the default active profile from `current` to `opencode-free`, and default models from Google Vertex IDs to free `opencode-free` / `anthropic` starters.
+- Removed the `BASELINE_CORE_MODELS`, `FRUGAL_PRESET_MODELS`, `DEFAULT_GUEST_MODEL`, and `UMA_ROSTER_ROLES` exports.
+- Removed `examples/opencode-model-overrides.jsonc`.
+
+### Added
+- `examples/models.yaml` canonical starter template with `opencode-free` and `anthropic` profiles (`opencode-free` active by default).
+- `seedModelsYamlIfMissing` seeds `~/.uma/models.yaml` once from the template and never overwrites existing user files; `resolveInitialModelsYamlTemplate` and `resetModelsYamlToTemplate` with timestamped `.bak.YYYYMMDD_HHMMSS` backups.
+- `set_uma_profile` gains `profile: "reset"` and guidance for legacy v1.1.0 model files (`current`/`frugal`/`full`).
+
+### Changed
+- Model selection simplified to a single direct per-Uma `~/.uma/models.yaml` file managed by the `opencode-uma-os` plugin in memory.
+- `install.sh` seeds `~/.uma/models.yaml` only when it does not exist; on re-runs the file is left untouched unless `--reset-models` is passed.
+- `set-agent-model.py`, plugin, CLI, CI, docs, prompts, and tests updated for the simplified per-Uma model workflow.
+
+### Fixed
+- Per-agent reset no longer silently writes a default; it now instructs switching profiles.
+
+### Upgrade notes
+- Follow [UPDATING.md](UPDATING.md).
+- Existing `~/.uma/models.yaml` files are **preserved** (seed-once, never overwritten), so v1.1.0 `current`/`frugal`/`full` profiles are kept as-is.
+- To adopt the new `opencode-free`/`anthropic` starter profiles, run `/uma-model --reset-template` (or `./install.sh --reset-models`) — this makes a `.bak` backup before resetting.
+- Static `agents.*.model` overrides in `opencode.jsonc` / `opencode.json` still need to be cleared once with `/uma-model --prune-opencode-agents`.
+- Per-agent reset is not supported: use `/uma-model --profile <name>` to switch profiles.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
@@ -64,5 +94,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Initial release; see the git history and tag v1.0.0.
 
+[2.0.0]: https://github.com/SamPlaysKeys/Uma-Multi-Agent-Orchestration-System/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/SamPlaysKeys/Uma-Multi-Agent-Orchestration-System/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/SamPlaysKeys/Uma-Multi-Agent-Orchestration-System/releases/tag/v1.0.0
