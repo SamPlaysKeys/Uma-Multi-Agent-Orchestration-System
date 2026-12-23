@@ -48,6 +48,37 @@ export const ANTHROPIC_PRESET_MODELS: Record<string, string> = {
 
 export const DEFAULT_GUEST_MODEL = "opencode/deepseek-v4.1-flash-free";
 
+/**
+ * Legacy v1.1.0 'frugal' profile default model table (Google Vertex IDs).
+ * Preserved so `reset` inside a legacy models.yaml restores the exact model
+ * that shipped with v1.1.0 instead of silently rewriting to a new baseline.
+ */
+export const LEGACY_FRUGAL_MODELS: Record<string, string> = {
+  symboli: "google-vertex/gemini-4-carbon",
+  "tracen-lounge": "google-vertex/gemini-4-carbon",
+  "spe-chan": "google-vertex/gemini-4-hydrogen",
+  "super-creek": "google-vertex/gemini-4-carbon",
+  tachyon: "google-vertex/gemini-4-carbon",
+  biwa: "google-vertex/gemini-3.5-flash-lite",
+  golshi: "google-vertex/gemini-3.8-flash",
+  guests: "google-vertex/gemini-3.8-flash",
+};
+
+/**
+ * Legacy v1.1.0 'full' and 'current' profile default model table (Google Vertex IDs).
+ * `full` and `current` shared the same defaults in v1.1.0.
+ */
+export const LEGACY_FULL_MODELS: Record<string, string> = {
+  symboli: "google-vertex/claude-sonnet-5-5@default",
+  "tracen-lounge": "google-vertex/claude-sonnet-5-5@default",
+  "spe-chan": "google-vertex/gemini-4-hydrogen",
+  "super-creek": "google-vertex/claude-sonnet-5-5@default",
+  tachyon: "google-vertex/claude-sonnet-5-5@default",
+  biwa: "google-vertex/gemini-3.5-flash-lite",
+  golshi: "google-vertex/gemini-3.8-flash",
+  guests: "google-vertex/gemini-3.8-flash",
+};
+
 export function getDefaultModelForProfile(
   agentId: string,
   profileName: string = "opencode-free",
@@ -55,6 +86,15 @@ export function getDefaultModelForProfile(
   if (profileName === "anthropic") {
     return ANTHROPIC_PRESET_MODELS[agentId] ?? null;
   }
+  if (profileName === "frugal") {
+    return LEGACY_FRUGAL_MODELS[agentId] ?? null;
+  }
+  if (profileName === "full" || profileName === "current") {
+    return LEGACY_FULL_MODELS[agentId] ?? null;
+  }
+  // "opencode-free" and any custom user profile fall back to the baseline
+  // defaults so a `reset` always restores a valid model string and never
+  // deletes the agent key or yields an "unset" placeholder.
   if (agentId === "guests") {
     return DEFAULT_GUEST_MODEL;
   }
@@ -550,9 +590,13 @@ export function switchActiveProfileInModelsYaml(
 
   const targetProfile = profileName.trim();
   if (availableProfiles.length > 0 && !availableProfiles.includes(targetProfile)) {
-    throw new Error(
-      `Unknown profile '${targetProfile}'. Available profiles: ${availableProfiles.join(", ")}`,
-    );
+    const msg = `Unknown profile '${targetProfile}'. Available profiles: ${availableProfiles.join(", ")}`;
+    if (targetProfile === "opencode-free" || targetProfile === "anthropic") {
+      throw new Error(
+        `${msg} Tip: Existing ~/.uma/models.yaml files are preserved on upgrade. Run '/uma-model --reset-template' (or './install.sh --reset-models') to back up your file (.bak) and seed the 'opencode-free' and 'anthropic' profiles.`,
+      );
+    }
+    throw new Error(msg);
   }
 
   doc.set("active", targetProfile);

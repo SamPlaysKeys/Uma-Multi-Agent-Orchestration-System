@@ -338,6 +338,7 @@ UMA OS manages agent models directly per Uma (`symboli`, `tracen-lounge`, `spe-c
 
 - **User-Owned Once Seeded**: `./install.sh` creates `~/.uma/models.yaml` only if it does not exist yet. Re-running `./install.sh` never overwrites your file unless you explicitly pass `./install.sh --reset-models` (or `/uma-model --reset-template`), both of which save a timestamped `.bak` backup first.
 - **Starter Profiles**: Comes with two ready-to-use profiles out of the box—`opencode-free` (verified live OpenCode zero-key free models, active by default) and `anthropic` (direct `anthropic/*` IDs, with comments noting `google-vertex/claude-...@default` for Vertex users)—and you can freely add your own profiles for Aperture, LM Studio, Ollama, or any other provider.
+- **Legacy v1.1.0 Profiles Preserved**: Existing `v1.1.0` files (with `current`, `frugal`, `full` profiles using Google Vertex IDs) are never overwritten or rewritten, and `reset` keeps restoring those exact legacy Vertex defaults. To adopt the `opencode-free`/`anthropic` starter profiles, run `./install.sh --reset-models` (or `/uma-model --reset-template`) to back up your file (`.bak`) and seed the new template—see `UPDATING.md`.
 
 #### Schema & Profiles
 ```yaml

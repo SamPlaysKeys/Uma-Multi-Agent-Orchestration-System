@@ -50,6 +50,33 @@ ANTHROPIC_DEFAULTS: dict[str, str] = {
 
 DEFAULT_GUEST_MODEL = "opencode/deepseek-v4.1-flash-free"
 
+# Legacy v1.1.0 'frugal' profile default model table (Google Vertex IDs).
+# Preserved so `reset` inside a legacy models.yaml restores the exact model
+# that shipped with v1.1.0 instead of silently rewriting to a new baseline.
+LEGACY_FRUGAL_DEFAULTS: dict[str, str] = {
+    "symboli": "google-vertex/gemini-4-carbon",
+    "tracen-lounge": "google-vertex/gemini-4-carbon",
+    "spe-chan": "google-vertex/gemini-4-hydrogen",
+    "super-creek": "google-vertex/gemini-4-carbon",
+    "tachyon": "google-vertex/gemini-4-carbon",
+    "biwa": "google-vertex/gemini-3.5-flash-lite",
+    "golshi": "google-vertex/gemini-3.8-flash",
+    "guests": "google-vertex/gemini-3.8-flash",
+}
+
+# Legacy v1.1.0 'full' and 'current' profile default model table (Google Vertex IDs).
+# `full` and `current` shared the same defaults in v1.1.0.
+LEGACY_FULL_DEFAULTS: dict[str, str] = {
+    "symboli": "google-vertex/claude-sonnet-5-5@default",
+    "tracen-lounge": "google-vertex/claude-sonnet-5-5@default",
+    "spe-chan": "google-vertex/gemini-4-hydrogen",
+    "super-creek": "google-vertex/claude-sonnet-5-5@default",
+    "tachyon": "google-vertex/claude-sonnet-5-5@default",
+    "biwa": "google-vertex/gemini-3.5-flash-lite",
+    "golshi": "google-vertex/gemini-3.8-flash",
+    "guests": "google-vertex/gemini-3.8-flash",
+}
+
 INITIAL_MODELS_YAML_TEMPLATE = """# ==============================================================================
 # 🐎 UMA OS — Umamusume Agent Model Profiles (~/.uma/models.yaml)
 # ==============================================================================
@@ -115,6 +142,13 @@ profiles:
 def get_default_model(agent_id: str, profile_name: str = "opencode-free") -> str:
     if profile_name == "anthropic":
         return ANTHROPIC_DEFAULTS.get(agent_id, "unset")
+    if profile_name == "frugal":
+        return LEGACY_FRUGAL_DEFAULTS.get(agent_id, "unset")
+    if profile_name in ("full", "current"):
+        return LEGACY_FULL_DEFAULTS.get(agent_id, "unset")
+    # "opencode-free" and any custom user profile fall back to the baseline
+    # defaults so a `reset` always restores a valid model string and never
+    # deletes the agent key or yields an "unset" placeholder.
     if agent_id == "guests":
         return DEFAULT_GUEST_MODEL
     return BASELINE_DEFAULTS.get(agent_id, "unset")
@@ -771,10 +805,18 @@ def main() -> int:
         target_profile = args[1]
         profiles = data.get("profiles", {})
         if isinstance(profiles, dict) and target_profile not in profiles:
-            print(
-                f"❌ Unknown profile '{target_profile}'. Available profiles: {', '.join(profiles.keys())}",
-                file=sys.stderr,
+            msg = (
+                f"❌ Unknown profile '{target_profile}'. "
+                f"Available profiles: {', '.join(profiles.keys())}"
             )
+            if target_profile in ("opencode-free", "anthropic"):
+                msg += (
+                    "\nTip: Existing ~/.uma/models.yaml files are preserved on upgrade. "
+                    "Run '/uma-model --reset-template' (or './install.sh --reset-models') "
+                    "to back up your file (.bak) and seed the 'opencode-free' and "
+                    "'anthropic' profiles."
+                )
+            print(msg, file=sys.stderr)
             return 1
         backup_path = set_active_profile_in_models_yaml(models_path, target_profile)
         print(f"🍠 All set, Trainer! Switched active model profile to '{target_profile}'.")

@@ -6,9 +6,11 @@
 
 ## 📌 Who This Guide Is For
 
-This guide is for anyone updating to **`v1.1.0`** from:
-- Release **`v1.0.0`** (commit `1d11342`) or earlier.
-- Intermediate commits prior to the decoupled **`~/.uma/models.yaml`** configuration and guest subagent architecture.
+This guide is for anyone updating to **`v1.1.0` or later** from:
+- Release **`v1.0.0`** (commit `1d11342`) or earlier — where agent models lived in `~/.config/opencode/opencode.jsonc` and you have **no** `~/.uma/models.yaml` yet.
+- **`v1.1.0`** (or an intermediate commit) — where you already have **`~/.uma/models.yaml`** on disk with legacy `current`, `frugal`, and `full` profiles using Google Vertex model IDs.
+
+Because `./install.sh` and the plugin **never overwrite an existing `~/.uma/models.yaml`**, `v1.1.0` upgraders keep their `current` / `frugal` / `full` profiles exactly as-is. To adopt the new `opencode-free` and `anthropic` starter profiles, read the **[🔄 Upgrading an Existing v1.1.0 ~/.uma/models.yaml](#-upgrading-an-existing-v110-umamodelsyaml-getting-opencode-free--anthropic)** section below.
 
 *(Note: This guide assumes the `v1.1.0` release tag exists after PRs are merged into `main`.)*
 
@@ -98,6 +100,29 @@ in an active OpenCode session.
 - When `~/.uma/models.yaml` does not exist yet, `./install.sh` (or the plugin on startup) seeds it once from `examples/models.yaml` with two starter profiles (`opencode-free` and `anthropic`). Existing `~/.uma/models.yaml` files are **never overwritten** on upgrade unless you explicitly pass `./install.sh --reset-models` or `/uma-model --reset-template` (both of which create a timestamped `.bak` backup first).
 - **Retired Configurator & Tier Swaps**: `uma-config.yaml`, `scripts/configure.py`, `/uma-swap`, `swap_uma_role`, and `~/.uma/roster.json` have been retired. Every squad member (`symboli`, `tracen-lounge`, `spe-chan`, `super-creek`, `tachyon`, `biwa`, `golshi`) plus `guests` now maps directly to her own model string inside `~/.uma/models.yaml`. If you still have an older `~/.uma/roster.json` or `~/.config/opencode/uma-roster.json` on disk, it is harmlessly ignored and can be deleted whenever you like.
 
+> **For `v1.1.0` upgraders**: Your legacy `~/.uma/models.yaml` (with `current`, `frugal`, `full` profiles) is a user-owned file and will **not** be touched by `./install.sh`. Because the legacy profiles use Google Vertex model IDs (e.g. `google-vertex/claude-sonnet-5-5@default`), the plugin and CLI now **preserve those legacy `frugal` / `full` / `current` defaults** so `/uma-model <agent> reset` keeps restoring the exact Vertex model you had. The new `opencode-free` and `anthropic` profiles are **not** present in your existing `models.yaml` — see below to add them.
+
+### 🔄 Upgrading an Existing v1.1.0 `~/.uma/models.yaml` (Getting opencode-free & anthropic)
+
+If you upgraded from `v1.1.0` (or an earlier commit that already shipped `~/.uma/models.yaml`), your existing file keeps its `current` / `frugal` / `full` profiles. Because `./install.sh` and the plugin **never overwrite an existing `~/.uma/models.yaml`**, the new `opencode-free` and `anthropic` starter profiles are **not** added automatically. Until you adopt them, either:
+
+- `set_uma_model` / `set-agent-model.py` operations against legacy profiles still work (the legacy `frugal` / `full` / `current` Vertex defaults are preserved), **and**
+- `/uma-model --profile opencode-free` (or `--profile anthropic`) will fail with an **"Unknown profile"** error, along with a helpful tip to run `--reset-template`.
+
+To adopt the new `opencode-free` and `anthropic` starter template:
+
+```bash
+# Inside OpenCode:
+/uma-model --reset-template
+
+# Or from terminal:
+./install.sh --reset-models
+```
+
+> ⚠️ **Backup caveat — important!** Either command saves a timestamped copy of your **previous** `~/.uma/models.yaml` to **`~/.uma/models.yaml.bak.YYYYMMDD_HHMMSS`** before writing the fresh starter template. If you had custom model overrides, or want to keep your legacy `frugal` / `current` / `full` profile blocks, **copy those lines back** from the `.bak` file into the new `~/.uma/models.yaml` (for instance by pasting the whole `profiles.frugal` block under `profiles:`). Only do this once—you do not want to re-run `--reset-template` and lose your edits.
+
+After adopting the template, your `models.yaml` will contain the two starter profiles (`opencode-free` active by default and `anthropic`) alongside any legacy blocks you copied back.
+
 ### ⚠️ Precedence Override Caveat & One-Time Prune
 
 OpenCode resolves agent models in the following order of precedence:
@@ -162,6 +187,9 @@ Run through this quick checklist after upgrading:
   python3 ~/.config/opencode/skills/model-roster/scripts/set-agent-model.py --list-profiles
   ```
   *Expected output:* Lists your active and available profiles (for a fresh seed: `opencode-free (active)` and `anthropic`).
+- [ ] **1b. v1.1.0 Upgraders — `opencode-free` / `anthropic` presence**:
+  - **Before** running `--reset-template`, a `v1.1.0` upgrader's `--list-profiles` shows only their legacy `current` / `frugal` / `full` (and any custom) profiles. `/uma-model --profile opencode-free` (or `--profile anthropic`) reports **"Unknown profile"** plus a hint to run `--reset-template`.
+  - **After** running `--reset-template` (backup saved to `models.yaml.bak.YYYYMMDD_HHMMSS`), `--list-profiles` includes `opencode-free (active)` and `anthropic`, and profile switching to either works. Remember to copy any legacy/custom blocks back from the `.bak` file if you want to keep them!
 - [ ] **2. No Conflict Warning**:
   Launch OpenCode. The console should **not** warn about `opencode.jsonc` overriding `models.yaml`. (If it does, run `/uma-model --prune-opencode-agents`).
 - [ ] **3. Verify `@` Autocomplete**:

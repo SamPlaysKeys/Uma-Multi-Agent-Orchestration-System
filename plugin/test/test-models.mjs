@@ -9,6 +9,8 @@ import {
   BASELINE_CORE_MODELS,
   DEFAULT_GUEST_MODEL,
   INITIAL_MODELS_YAML_TEMPLATE,
+  LEGACY_FRUGAL_MODELS,
+  LEGACY_FULL_MODELS,
   clearModelsFileCache,
   detectConfigModelConflicts,
   getDefaultModelForProfile,
@@ -369,6 +371,114 @@ test("guest agents receive default guest model from models.yaml on registration"
       delete process.env.UMA_HOME;
     }
     clearModelsFileCache();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("legacy v1.1.0 profile defaults resolve correctly for all squad members and guests", () => {
+  // 'frugal' uses legacy Google Vertex defaults
+  assert.equal(getDefaultModelForProfile("symboli", "frugal"), LEGACY_FRUGAL_MODELS.symboli);
+  assert.equal(
+    getDefaultModelForProfile("tracen-lounge", "frugal"),
+    LEGACY_FRUGAL_MODELS["tracen-lounge"],
+  );
+  assert.equal(getDefaultModelForProfile("spe-chan", "frugal"), LEGACY_FRUGAL_MODELS["spe-chan"]);
+  assert.equal(
+    getDefaultModelForProfile("super-creek", "frugal"),
+    LEGACY_FRUGAL_MODELS["super-creek"],
+  );
+  assert.equal(getDefaultModelForProfile("tachyon", "frugal"), LEGACY_FRUGAL_MODELS.tachyon);
+  assert.equal(getDefaultModelForProfile("biwa", "frugal"), LEGACY_FRUGAL_MODELS.biwa);
+  assert.equal(getDefaultModelForProfile("golshi", "frugal"), LEGACY_FRUGAL_MODELS.golshi);
+  assert.equal(getDefaultModelForProfile("guests", "frugal"), LEGACY_FRUGAL_MODELS.guests);
+
+  // 'full' and 'current' use the legacy full/current defaults
+  assert.equal(getDefaultModelForProfile("symboli", "full"), LEGACY_FULL_MODELS.symboli);
+  assert.equal(
+    getDefaultModelForProfile("tracen-lounge", "current"),
+    LEGACY_FULL_MODELS["tracen-lounge"],
+  );
+  assert.equal(getDefaultModelForProfile("spe-chan", "full"), LEGACY_FULL_MODELS["spe-chan"]);
+  assert.equal(
+    getDefaultModelForProfile("super-creek", "current"),
+    LEGACY_FULL_MODELS["super-creek"],
+  );
+  assert.equal(getDefaultModelForProfile("tachyon", "full"), LEGACY_FULL_MODELS.tachyon);
+  assert.equal(getDefaultModelForProfile("biwa", "current"), LEGACY_FULL_MODELS.biwa);
+  assert.equal(getDefaultModelForProfile("golshi", "full"), LEGACY_FULL_MODELS.golshi);
+  assert.equal(getDefaultModelForProfile("guests", "current"), LEGACY_FULL_MODELS.guests);
+
+  // Spot-check exact expected strings per the legacy tables
+  assert.equal(getDefaultModelForProfile("spe-chan", "frugal"), "google-vertex/gemini-4-hydrogen");
+  assert.equal(getDefaultModelForProfile("symboli", "frugal"), "google-vertex/gemini-4-carbon");
+  assert.equal(
+    getDefaultModelForProfile("symboli", "full"),
+    "google-vertex/claude-sonnet-5-5@default",
+  );
+  assert.equal(getDefaultModelForProfile("guests", "full"), "google-vertex/gemini-3.8-flash");
+});
+
+test("custom unknown profiles fall back to opencode-free baseline defaults on reset", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-models-custom-profile-test-"));
+  try {
+    const modelsPath = path.join(tmpDir, "models.yaml");
+    fs.writeFileSync(
+      modelsPath,
+      [
+        "active: mycustom",
+        'guests: "opencode/deepseek-v4.1-flash-free"',
+        "profiles:",
+        "  mycustom:",
+        '    spe-chan: "anthropic/claude-sonnet-5-5"',
+        '    guests: "anthropic/claude-haiku-5-5"',
+      ].join("\n"),
+      "utf-8",
+    );
+
+    // Reset in an unknown/custom profile restores opencode-free baseline (never null / 'unset')
+    const resetRes = writeModelToActiveProfile("spe-chan", "reset", modelsPath);
+    assert.equal(resetRes.activeProfile, "mycustom");
+    assert.equal(resetRes.newModel, BASELINE_CORE_MODELS["spe-chan"]);
+    const loaded = loadModelsFile(modelsPath);
+    assert.equal(
+      loaded.profiles.mycustom["spe-chan"],
+      BASELINE_CORE_MODELS["spe-chan"],
+    );
+
+    // guests reset also never returns null and restores the default guest model
+    const guestReset = writeModelToActiveProfile("guests", "reset", modelsPath);
+    assert.equal(guestReset.newModel, DEFAULT_GUEST_MODEL);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("switchActiveProfileInModelsYaml prints reset-template hint for missing opencode-free/anthropic on legacy file", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-models-switch-hint-test-"));
+  try {
+    const modelsPath = path.join(tmpDir, "models.yaml");
+    fs.writeFileSync(
+      modelsPath,
+      [
+        "active: frugal",
+        "profiles:",
+        "  frugal:",
+        "    symboli: google-vertex/gemini-4-carbon",
+        "  full:",
+        "    symboli: google-vertex/claude-sonnet-5-5@default",
+      ].join("\n"),
+      "utf-8",
+    );
+
+    assert.throws(
+      () => switchActiveProfileInModelsYaml("opencode-free", modelsPath),
+      /Unknown profile 'opencode-free'.*--reset-template/s,
+    );
+    assert.throws(
+      () => switchActiveProfileInModelsYaml("anthropic", modelsPath),
+      /Unknown profile 'anthropic'.*--reset-template/s,
+    );
+  } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

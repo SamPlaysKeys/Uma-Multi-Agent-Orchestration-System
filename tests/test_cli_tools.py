@@ -226,6 +226,127 @@ class TestSetAgentModelCLI(unittest.TestCase):
         self.assertIn("# Unrelated custom profile", text3)
         self.assertIn("# custom spe", text3)
 
+    def test_legacy_frugal_profile_reset_restores_vertex_defaults(self) -> None:
+        import yaml
+
+        legacy_yaml = (
+            "active: frugal\n"
+            'guests: "google-vertex/gemini-3.8-flash"\n'
+            "profiles:\n"
+            "  frugal:\n"
+            "    symboli: google-vertex/gemini-4-carbon\n"
+            "    tracen-lounge: google-vertex/gemini-4-carbon\n"
+            '    spe-chan: "anthropic/claude-sonnet-5-5"\n'
+            "    super-creek: google-vertex/gemini-4-carbon\n"
+            "    tachyon: google-vertex/gemini-4-carbon\n"
+            "    biwa: google-vertex/gemini-3.5-flash-lite\n"
+            "    golshi: google-vertex/gemini-3.8-flash\n"
+            '    guests: "google-vertex/gemini-3.8-flash"\n'
+        )
+        self.uma_home.mkdir(parents=True, exist_ok=True)
+        self.models_path.write_text(legacy_yaml, encoding="utf-8")
+
+        # Override spe-chan then reset -> must restore legacy frugal default
+        run_cli(
+            SET_MODEL_SCRIPT,
+            ["spe-chan", "anthropic/claude-sonnet-5-5"],
+            self.env,
+        )
+        run_cli(SET_MODEL_SCRIPT, ["spe-chan", "reset"], self.env)
+        data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["profiles"]["frugal"]["spe-chan"], "google-vertex/gemini-4-hydrogen")
+
+        # Reset symboli -> restores google-vertex/gemini-4-carbon (unchanged value)
+        reset_proc = run_cli(SET_MODEL_SCRIPT, ["symboli", "reset"], self.env)
+        self.assertEqual(reset_proc.returncode, 0, msg=reset_proc.stderr)
+        data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["profiles"]["frugal"]["symboli"], "google-vertex/gemini-4-carbon")
+
+        # Reset guests -> restores legacy frugal guest default
+        guest_reset = run_cli(SET_MODEL_SCRIPT, ["guests", "reset"], self.env)
+        self.assertEqual(guest_reset.returncode, 0, msg=guest_reset.stderr)
+        data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            data["profiles"]["frugal"]["guests"],
+            "google-vertex/gemini-3.8-flash",
+        )
+
+    def test_legacy_full_and_current_profile_reset_restores_vertex_defaults(self) -> None:
+        import yaml
+
+        for profile in ("full", "current"):
+            with self.subTest(profile=profile):
+                legacy_yaml = (
+                    f"active: {profile}\n"
+                    'guests: "google-vertex/gemini-3.8-flash"\n'
+                    "profiles:\n"
+                    f"  {profile}:\n"
+                    "    symboli: google-vertex/claude-sonnet-5-5@default\n"
+                    "    tracen-lounge: google-vertex/claude-sonnet-5-5@default\n"
+                    '    spe-chan: "anthropic/claude-sonnet-5-5"\n'
+                    "    super-creek: google-vertex/claude-sonnet-5-5@default\n"
+                    "    tachyon: google-vertex/claude-sonnet-5-5@default\n"
+                    "    biwa: google-vertex/gemini-3.5-flash-lite\n"
+                    "    golshi: google-vertex/gemini-3.8-flash\n"
+                    '    guests: "google-vertex/gemini-3.8-flash"\n'
+                )
+                self.uma_home.mkdir(parents=True, exist_ok=True)
+                self.models_path.write_text(legacy_yaml, encoding="utf-8")
+
+                # Override spe-chan then reset -> restores legacy full/current default
+                run_cli(
+                    SET_MODEL_SCRIPT,
+                    ["spe-chan", "anthropic/claude-sonnet-5-5"],
+                    self.env,
+                )
+                reset_proc = run_cli(SET_MODEL_SCRIPT, ["spe-chan", "reset"], self.env)
+                self.assertEqual(reset_proc.returncode, 0, msg=reset_proc.stderr)
+                data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    data["profiles"][profile]["spe-chan"],
+                    "google-vertex/gemini-4-hydrogen",
+                )
+
+                # Reset symboli -> restores google-vertex/claude-sonnet-5-5@default
+                symboli_reset = run_cli(SET_MODEL_SCRIPT, ["symboli", "reset"], self.env)
+                self.assertEqual(symboli_reset.returncode, 0, msg=symboli_reset.stderr)
+                data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    data["profiles"][profile]["symboli"],
+                    "google-vertex/claude-sonnet-5-5@default",
+                )
+
+                # Reset guests -> restores legacy guest default
+                guest_reset = run_cli(SET_MODEL_SCRIPT, ["guests", "reset"], self.env)
+                self.assertEqual(guest_reset.returncode, 0, msg=guest_reset.stderr)
+                data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    data["profiles"][profile]["guests"],
+                    "google-vertex/gemini-3.8-flash",
+                )
+
+    def test_switching_to_missing_opencode_free_or_anthropic_prints_reset_hint(self) -> None:
+        legacy_yaml = (
+            "active: frugal\n"
+            'guests: "google-vertex/gemini-3.8-flash"\n'
+            "profiles:\n"
+            "  frugal:\n"
+            "    symboli: google-vertex/gemini-4-carbon\n"
+            "  full:\n"
+            "    symboli: google-vertex/claude-sonnet-5-5@default\n"
+        )
+        self.uma_home.mkdir(parents=True, exist_ok=True)
+        self.models_path.write_text(legacy_yaml, encoding="utf-8")
+
+        for missing in ("opencode-free", "anthropic"):
+            with self.subTest(missing=missing):
+                proc = run_cli(SET_MODEL_SCRIPT, ["--profile", missing], self.env)
+                self.assertEqual(proc.returncode, 1)
+                self.assertIn("Unknown profile", proc.stderr)
+                self.assertIn("--reset-template", proc.stderr)
+                self.assertIn("opencode-free", proc.stderr)
+                self.assertIn("anthropic", proc.stderr)
+
     def test_prune_opencode_agents_safe_and_unusual_formats(self) -> None:
         # Test 1: Normal JSONC with comments, trailing commas, and mixed properties
         jsonc_normal = (
