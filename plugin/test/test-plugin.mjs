@@ -1034,7 +1034,6 @@ test("H2, H3, F4, F5, F9: guest permissions enforce default-deny on read-only, b
   assert.equal(evalPermission(effectiveRo, "subagent", "spe-chan"), "deny");
   assert.equal(evalPermission(effectiveRo, "set_uma_model", "*"), "deny");
   assert.equal(evalPermission(effectiveRo, "set_uma_profile", "*"), "deny");
-  assert.equal(evalPermission(effectiveRo, "swap_uma_role", "*"), "deny");
   assert.equal(evalPermission(effectiveRo, "set_uma_events", "*"), "deny");
   assert.equal(evalPermission(effectiveRo, "skill", "uma-help"), "deny");
   assert.equal(evalPermission(effectiveRo, "question", "*"), "deny");
@@ -1048,7 +1047,6 @@ test("H2, H3, F4, F5, F9: guest permissions enforce default-deny on read-only, b
   assert.equal(evalPermission(effectiveRw, "subagent", "spe-chan"), "deny");
   assert.equal(evalPermission(effectiveRw, "set_uma_model", "*"), "deny");
   assert.equal(evalPermission(effectiveRw, "set_uma_profile", "*"), "deny");
-  assert.equal(evalPermission(effectiveRw, "swap_uma_role", "*"), "deny");
   assert.equal(evalPermission(effectiveRw, "set_uma_events", "*"), "deny");
   assert.equal(evalPermission(effectiveRw, "shell", "git push origin main"), "deny");
   assert.equal(evalPermission(effectiveRw, "read", "secrets/key"), "deny");
@@ -1098,32 +1096,46 @@ test("H4: loadUmaCameos drops malformed entries, coerces aliases, ignores bad we
     assert.deepEqual(loaded.characters[1].aliases, []);
     assert.equal(loaded.characters[1].weight, undefined);
 
-    // setup() still adds set_uma_model, swap_uma_role, set_uma_events even if session/agent hooks throw
+    // setup() still adds set_uma_model, set_uma_profile, set_uma_events even if session/agent hooks throw
+    const prevUmaHome = process.env.UMA_HOME;
+    const prevModelsPath = process.env.UMA_MODELS_PATH;
+    const prevConfigPath = process.env.OPENCODE_CONFIG_PATH;
+    process.env.UMA_HOME = tmpDir;
+    process.env.UMA_MODELS_PATH = path.join(tmpDir, "models.yaml");
+    process.env.OPENCODE_CONFIG_PATH = path.join(tmpDir, "opencode.jsonc");
     const addedTools = [];
-    await pluginDefault.setup({
-      session: {
-        hook: async () => {
-          throw new Error("simulated hook failure");
+    try {
+      await pluginDefault.setup({
+        session: {
+          hook: async () => {
+            throw new Error("simulated hook failure");
+          },
         },
-      },
-      agent: {
-        transform: async () => {
-          throw new Error("simulated transform failure");
+        agent: {
+          transform: async () => {
+            throw new Error("simulated transform failure");
+          },
         },
-      },
-      tool: {
-        hook: async () => {},
-        transform: async (cb) => {
-          cb({
-            add: (toolDef) => addedTools.push(toolDef.name),
-          });
+        tool: {
+          hook: async () => {},
+          transform: async (cb) => {
+            cb({
+              add: (toolDef) => addedTools.push(toolDef.name),
+            });
+          },
         },
-      },
-    });
+      });
+    } finally {
+      if (prevUmaHome === undefined) delete process.env.UMA_HOME;
+      else process.env.UMA_HOME = prevUmaHome;
+      if (prevModelsPath === undefined) delete process.env.UMA_MODELS_PATH;
+      else process.env.UMA_MODELS_PATH = prevModelsPath;
+      if (prevConfigPath === undefined) delete process.env.OPENCODE_CONFIG_PATH;
+      else process.env.OPENCODE_CONFIG_PATH = prevConfigPath;
+    }
     assert.deepEqual(addedTools, [
       "set_uma_model",
       "set_uma_profile",
-      "swap_uma_role",
       "set_uma_events",
     ]);
   } finally {

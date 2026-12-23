@@ -5,18 +5,18 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import {
+  ANTHROPIC_PRESET_MODELS,
   BASELINE_CORE_MODELS,
   DEFAULT_GUEST_MODEL,
-  FRUGAL_PRESET_MODELS,
+  INITIAL_MODELS_YAML_TEMPLATE,
   clearModelsFileCache,
   detectConfigModelConflicts,
-  getUmaModelsPath,
-  loadJsoncSafe,
+  getDefaultModelForProfile,
   loadModelsFile,
   parseModelRef,
   resolveActiveModels,
+  resolveInitialModelsYamlTemplate,
   seedModelsYamlIfMissing,
-  stripJsoncComments,
   stripTrailingCommas,
   switchActiveProfileInModelsYaml,
   writeModelToActiveProfile,
@@ -181,43 +181,38 @@ test("loadModelsFile failure-safe loading handles missing, malformed, or scalar 
   }
 });
 
-test("seedModelsYamlIfMissing creates models.yaml with comments, profiles, and opencode.jsonc import", () => {
+test("seedModelsYamlIfMissing seeds canonical template once and never overwrites existing models.yaml", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-models-seed-test-"));
   try {
     const modelsPath = path.join(tmpDir, "models.yaml");
-    const configPath = path.join(tmpDir, "opencode.jsonc");
 
-    fs.writeFileSync(
-      configPath,
-      JSON.stringify({
-        agents: {
-          symboli: { model: "anthropic/claude-3-7-sonnet" },
-          tachyon: { model: "aperture-openai-compatible/zai/glm-5.3" },
-        },
-      }),
-      "utf-8",
-    );
-
-    const seeded = seedModelsYamlIfMissing(modelsPath, configPath);
+    const seeded = seedModelsYamlIfMissing(modelsPath);
     assert.equal(seeded, true);
     assert.ok(fs.existsSync(modelsPath));
 
     const content = fs.readFileSync(modelsPath, "utf-8");
+    const canonical = resolveInitialModelsYamlTemplate();
+    assert.equal(content, canonical);
+    assert.equal(INITIAL_MODELS_YAML_TEMPLATE, canonical);
     assert.ok(content.includes("# =============================================================================="));
-    assert.ok(content.includes("active: current"));
-    assert.ok(content.includes('symboli: "anthropic/claude-3-7-sonnet"'));
-    assert.ok(content.includes('tachyon: "aperture-openai-compatible/zai/glm-5.3"'));
-    assert.ok(content.includes("frugal:"));
-    assert.ok(content.includes("full:"));
+    assert.ok(content.includes("active: opencode-free"));
+    assert.ok(content.includes(`guests: "${DEFAULT_GUEST_MODEL}"`));
+    assert.ok(content.includes("opencode-free:"));
+    assert.ok(content.includes("anthropic:"));
+    assert.ok(content.includes(`spe-chan: "${BASELINE_CORE_MODELS["spe-chan"]}"`));
+    assert.ok(content.includes(`biwa: "${ANTHROPIC_PRESET_MODELS.biwa}"`));
 
-    // Second call is a no-op
-    assert.equal(seedModelsYamlIfMissing(modelsPath, configPath), false);
+    // Modify user file and verify second call is a strict no-op
+    const customContent = `${content}\n# User customization\n`;
+    fs.writeFileSync(modelsPath, customContent, "utf-8");
+    assert.equal(seedModelsYamlIfMissing(modelsPath), false);
+    assert.equal(fs.readFileSync(modelsPath, "utf-8"), customContent);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test("writeModelToActiveProfile and switchActiveProfileInModelsYaml preserve YAML comments and structure", () => {
+test("writeModelToActiveProfile and switchActiveProfileInModelsYaml preserve YAML comments and restore profile defaults", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "uma-models-write-test-"));
   try {
     const modelsPath = path.join(tmpDir, "models.yaml");
@@ -225,43 +220,51 @@ test("writeModelToActiveProfile and switchActiveProfileInModelsYaml preserve YAM
       modelsPath,
       [
         "# Top header comment",
-        "active: frugal",
-        "guests: google-vertex/gemini-3.8-flash",
+        "active: opencode-free",
+        'guests: "opencode/deepseek-v4.1-flash-free"',
         "",
         "profiles:",
-        "  # Frugal profile comment",
-        "  frugal:",
-        "    symboli: google-vertex/gemini-4-carbon",
-        "    spe-chan: google-vertex/gemini-4-hydrogen",
+        "  # Free profile comment",
+        "  opencode-free:",
+        '    symboli: "opencode/muse-ember-1.1-free"',
+        '    spe-chan: "opencode/flint-v1.1-free"',
         "",
-        "  full:",
-        "    symboli: google-vertex/claude-sonnet-5-5@default",
+        "  anthropic:",
+        '    symboli: "anthropic/claude-sonnet-5-5"',
+        '    biwa: "anthropic/claude-sonnet-5-5"',
       ].join("\n"),
       "utf-8",
     );
 
-    // Update symboli in active (frugal) profile
-    const updateRes = writeModelToActiveProfile("symboli", "google-vertex/gemini-3.8-flash", modelsPath);
-    assert.equal(updateRes.activeProfile, "frugal");
-    assert.equal(updateRes.newModel, "google-vertex/gemini-3.8-flash");
+    // Update spe-chan in active (opencode-free) profile
+    const updateRes = writeModelToActiveProfile("spe-chan", "opencode/deepseek-v4.1-flash-free", modelsPath);
+    assert.equal(updateRes.activeProfile, "opencode-free");
+    assert.equal(updateRes.newModel, "opencode/deepseek-v4.1-flash-free");
 
     let text = fs.readFileSync(modelsPath, "utf-8");
     assert.ok(text.includes("# Top header comment"));
-    assert.ok(text.includes("# Frugal profile comment"));
-    assert.ok(text.includes("google-vertex/gemini-3.8-flash"));
+    assert.ok(text.includes("# Free profile comment"));
+    assert.ok(text.includes("opencode/deepseek-v4.1-flash-free"));
 
-    // Reset spe-chan in active profile removes key
+    // Reset spe-chan in opencode-free profile restores opencode-free baseline
     const resetRes = writeModelToActiveProfile("spe-chan", "reset", modelsPath);
-    assert.equal(resetRes.newModel, null);
-    text = fs.readFileSync(modelsPath, "utf-8");
-    assert.ok(!text.includes("spe-chan:"));
+    assert.equal(resetRes.newModel, BASELINE_CORE_MODELS["spe-chan"]);
+    assert.equal(getDefaultModelForProfile("spe-chan", "opencode-free"), BASELINE_CORE_MODELS["spe-chan"]);
+    const loadedFree = loadModelsFile(modelsPath);
+    assert.equal(loadedFree.profiles["opencode-free"]["spe-chan"], BASELINE_CORE_MODELS["spe-chan"]);
 
-    // Switch active profile
-    const switchRes = switchActiveProfileInModelsYaml("full", modelsPath);
-    assert.equal(switchRes.activeProfile, "full");
-    assert.equal(switchRes.previousProfile, "frugal");
+    // Switch active profile to anthropic
+    const switchRes = switchActiveProfileInModelsYaml("anthropic", modelsPath);
+    assert.equal(switchRes.activeProfile, "anthropic");
+    assert.equal(switchRes.previousProfile, "opencode-free");
     text = fs.readFileSync(modelsPath, "utf-8");
-    assert.ok(text.includes("active: full"));
+    assert.ok(text.includes("active: anthropic"));
+
+    // Reset biwa in anthropic profile restores anthropic baseline
+    const resetAnthropicRes = writeModelToActiveProfile("biwa", "reset", modelsPath);
+    assert.equal(resetAnthropicRes.newModel, ANTHROPIC_PRESET_MODELS.biwa);
+    const loadedAnthropic = loadModelsFile(modelsPath);
+    assert.equal(loadedAnthropic.profiles.anthropic.biwa, ANTHROPIC_PRESET_MODELS.biwa);
 
     // Unknown profile throws with available list
     assert.throws(

@@ -9,9 +9,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "skills" / "model-roster" / "scripts"
 SET_MODEL_SCRIPT = SCRIPTS_DIR / "set-agent-model.py"
-SWAP_ROLE_SCRIPT = SCRIPTS_DIR / "swap-agent-role.py"
 MANAGE_SETTINGS_SCRIPT = SCRIPTS_DIR / "manage-uma-settings.py"
-CONFIGURE_SCRIPT = REPO_ROOT / "scripts" / "configure.py"
+EXAMPLES_MODELS_YAML = REPO_ROOT / "examples" / "models.yaml"
 
 
 def run_cli(
@@ -47,13 +46,48 @@ class TestSetAgentModelCLI(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp_dir.cleanup()
 
-    def test_no_args_prints_status_card(self) -> None:
+    def test_no_args_seeds_template_and_prints_status_card(self) -> None:
         proc = run_cli(SET_MODEL_SCRIPT, [], self.env)
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
         self.assertIn("Tracen Squad Model Roster", proc.stdout)
         self.assertIn("spe-chan", proc.stdout)
         self.assertIn("guests", proc.stdout)
+        self.assertIn("opencode-free", proc.stdout)
+        self.assertIn("anthropic", proc.stdout)
         self.assertTrue(self.models_path.exists())
+        self.assertEqual(
+            self.models_path.read_text(encoding="utf-8"),
+            EXAMPLES_MODELS_YAML.read_text(encoding="utf-8"),
+        )
+
+    def test_existing_models_yaml_not_overwritten_and_reset_template_backs_up(self) -> None:
+        self.uma_home.mkdir(parents=True, exist_ok=True)
+        custom_yaml = (
+            "# User custom models.yaml\n"
+            "active: custom\n"
+            'guests: "opencode/deepseek-v4.1-flash-free"\n'
+            "profiles:\n"
+            "  custom:\n"
+            '    spe-chan: "ollama/qwen2.5-coder:32b"\n'
+        )
+        self.models_path.write_text(custom_yaml, encoding="utf-8")
+
+        # Normal status / query must not overwrite existing models.yaml
+        proc = run_cli(SET_MODEL_SCRIPT, [], self.env)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(self.models_path.read_text(encoding="utf-8"), custom_yaml)
+
+        # --reset-template saves timestamped .bak and restores canonical template
+        reset_proc = run_cli(SET_MODEL_SCRIPT, ["--reset-template"], self.env)
+        self.assertEqual(reset_proc.returncode, 0, msg=reset_proc.stderr)
+        self.assertIn("Reset model configuration", reset_proc.stdout)
+        backups = list(self.uma_home.glob("models.yaml.bak.*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding="utf-8"), custom_yaml)
+        self.assertEqual(
+            self.models_path.read_text(encoding="utf-8"),
+            EXAMPLES_MODELS_YAML.read_text(encoding="utf-8"),
+        )
 
     def test_invalid_agent_exits_one_with_warning(self) -> None:
         proc = run_cli(SET_MODEL_SCRIPT, ["nonexistent-uma", "openai/gpt-5"], self.env)
@@ -61,32 +95,52 @@ class TestSetAgentModelCLI(unittest.TestCase):
         combined = proc.stdout + proc.stderr
         self.assertIn("Unknown agent", combined)
 
-    def test_model_update_and_reset_isolated(self) -> None:
+    def test_model_update_and_reset_restores_profile_default(self) -> None:
         import yaml
 
         # Update via alias 'spe' -> 'spe-chan'
         update_proc = run_cli(
             SET_MODEL_SCRIPT,
-            ["spe", "anthropic/claude-sonnet-4-5"],
+            ["spe", "anthropic/claude-sonnet-5-5"],
             self.env,
         )
         self.assertEqual(update_proc.returncode, 0, msg=update_proc.stderr)
         self.assertIn("updated", update_proc.stdout)
 
         data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
-        active = data.get("active", "current")
+        active = data.get("active", "opencode-free")
+        self.assertEqual(active, "opencode-free")
         self.assertEqual(
             data["profiles"][active]["spe-chan"],
-            "anthropic/claude-sonnet-4-5",
+            "anthropic/claude-sonnet-5-5",
         )
 
-        # Reset spe-chan back to baseline default (removes from active profile)
+        # Reset spe-chan restores opencode-free baseline default
         reset_proc = run_cli(SET_MODEL_SCRIPT, ["spe-chan", "reset"], self.env)
         self.assertEqual(reset_proc.returncode, 0, msg=reset_proc.stderr)
-        self.assertIn("reset to baseline default", reset_proc.stdout)
+        self.assertIn("reset to 'opencode-free' default", reset_proc.stdout)
 
         data_after = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
-        self.assertNotIn("spe-chan", data_after["profiles"][active])
+        self.assertEqual(
+            data_after["profiles"]["opencode-free"]["spe-chan"],
+            "opencode/flint-v1.1-free",
+        )
+
+        # Switch to anthropic, override biwa, then reset biwa -> anthropic/claude-haiku-5-5
+        self.assertEqual(
+            run_cli(SET_MODEL_SCRIPT, ["--profile", "anthropic"], self.env).returncode, 0
+        )
+        self.assertEqual(
+            run_cli(SET_MODEL_SCRIPT, ["biwa", "anthropic/claude-sonnet-5-5"], self.env).returncode,
+            0,
+        )
+        reset_biwa = run_cli(SET_MODEL_SCRIPT, ["biwa", "reset"], self.env)
+        self.assertEqual(reset_biwa.returncode, 0, msg=reset_biwa.stderr)
+        data_anth = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            data_anth["profiles"]["anthropic"]["biwa"],
+            "anthropic/claude-haiku-5-5",
+        )
 
     def test_profile_switching_and_listing(self) -> None:
         import yaml
@@ -97,16 +151,16 @@ class TestSetAgentModelCLI(unittest.TestCase):
         # List profiles
         list_proc = run_cli(SET_MODEL_SCRIPT, ["--list-profiles"], self.env)
         self.assertEqual(list_proc.returncode, 0, msg=list_proc.stderr)
-        self.assertIn("frugal", list_proc.stdout)
-        self.assertIn("full", list_proc.stdout)
+        self.assertIn("opencode-free (active)", list_proc.stdout)
+        self.assertIn("anthropic", list_proc.stdout)
 
-        # Switch to frugal profile
-        switch_proc = run_cli(SET_MODEL_SCRIPT, ["--profile", "frugal"], self.env)
+        # Switch to anthropic profile
+        switch_proc = run_cli(SET_MODEL_SCRIPT, ["--profile", "anthropic"], self.env)
         self.assertEqual(switch_proc.returncode, 0, msg=switch_proc.stderr)
-        self.assertIn("Switched active model profile to 'frugal'", switch_proc.stdout)
+        self.assertIn("Switched active model profile to 'anthropic'", switch_proc.stdout)
 
         data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
-        self.assertEqual(data["active"], "frugal")
+        self.assertEqual(data["active"], "anthropic")
 
         # Unknown profile exits 1
         bad_proc = run_cli(SET_MODEL_SCRIPT, ["--profile", "does-not-exist"], self.env)
@@ -117,17 +171,17 @@ class TestSetAgentModelCLI(unittest.TestCase):
         initial_yaml = (
             "# Top header comment\n"
             "# Second comment line\n"
-            "active: frugal\n"
+            "active: opencode-free\n"
             "\n"
             "# Guests configuration note\n"
-            'guests: "google-vertex/gemini-3.8-flash"\n'
+            'guests: "opencode/deepseek-v4.1-flash-free"\n'
             "\n"
             "profiles:\n"
-            "  # Frugal profile note\n"
-            "  frugal:\n"
-            '    symboli: "google-vertex/gemini-4-carbon"  # inline symboli\n'
-            '    # spe-chan: "google-vertex/gemini-4-hydrogen" (commented out)\n'
-            '    tachyon: "google-vertex/gemini-4-carbon"\n'
+            "  # Free profile note\n"
+            "  opencode-free:\n"
+            '    symboli: "opencode/muse-ember-1.1-free"  # inline symboli\n'
+            '    # spe-chan: "opencode/flint-v1.1-free" (commented out)\n'
+            '    tachyon: "opencode/deepseek-v4.1-flash-free"\n'
             "\n"
             "  # Unrelated custom profile\n"
             "  custom-offline:\n"
@@ -140,7 +194,7 @@ class TestSetAgentModelCLI(unittest.TestCase):
         # 1. Update symboli model
         up_proc = run_cli(
             SET_MODEL_SCRIPT,
-            ["symboli", "google-vertex/gemini-3.8-flash"],
+            ["symboli", "opencode/flint-v1.1-free"],
             self.env,
         )
         self.assertEqual(up_proc.returncode, 0, msg=up_proc.stderr)
@@ -148,20 +202,20 @@ class TestSetAgentModelCLI(unittest.TestCase):
         self.assertIn("# Top header comment", text1)
         self.assertIn("# Second comment line", text1)
         self.assertIn("# Guests configuration note", text1)
-        self.assertIn("# Frugal profile note", text1)
-        self.assertIn('# spe-chan: "google-vertex/gemini-4-hydrogen" (commented out)', text1)
+        self.assertIn("# Free profile note", text1)
+        self.assertIn('# spe-chan: "opencode/flint-v1.1-free" (commented out)', text1)
         self.assertIn("# Unrelated custom profile", text1)
-        self.assertIn('# custom spe', text1)
-        self.assertIn('symboli: "google-vertex/gemini-3.8-flash"', text1)
+        self.assertIn("# custom spe", text1)
+        self.assertIn('symboli: "opencode/flint-v1.1-free"', text1)
 
-        # 2. Reset symboli model
+        # 2. Reset symboli model restores opencode-free baseline and keeps comments
         reset_proc = run_cli(SET_MODEL_SCRIPT, ["symboli", "reset"], self.env)
         self.assertEqual(reset_proc.returncode, 0, msg=reset_proc.stderr)
         text2 = self.models_path.read_text(encoding="utf-8")
         self.assertIn("# Top header comment", text2)
-        self.assertIn('# spe-chan: "google-vertex/gemini-4-hydrogen" (commented out)', text2)
+        self.assertIn('# spe-chan: "opencode/flint-v1.1-free" (commented out)', text2)
         self.assertIn("# Unrelated custom profile", text2)
-        self.assertNotIn('symboli: "', text2.split("frugal:")[1].split("custom-offline:")[0])
+        self.assertIn('symboli: "opencode/muse-ember-1.1-free"', text2)
 
         # 3. Switch active profile to custom-offline
         prof_proc = run_cli(SET_MODEL_SCRIPT, ["--profile", "custom-offline"], self.env)
@@ -170,7 +224,7 @@ class TestSetAgentModelCLI(unittest.TestCase):
         self.assertIn("active: custom-offline", text3)
         self.assertIn("# Top header comment", text3)
         self.assertIn("# Unrelated custom profile", text3)
-        self.assertIn('# custom spe', text3)
+        self.assertIn("# custom spe", text3)
 
     def test_prune_opencode_agents_safe_and_unusual_formats(self) -> None:
         # Test 1: Normal JSONC with comments, trailing commas, and mixed properties
@@ -232,60 +286,6 @@ class TestSetAgentModelCLI(unittest.TestCase):
         self.assertEqual(self.config_path.read_text(encoding="utf-8"), jsonc_unusual)
 
 
-class TestSwapAgentRoleCLI(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tmp_dir = tempfile.TemporaryDirectory()
-        self.roster_path = Path(self.tmp_dir.name) / "roster.json"
-        self.env = {"UMA_ROSTER_PATH": str(self.roster_path)}
-
-    def tearDown(self) -> None:
-        self.tmp_dir.cleanup()
-
-    def test_no_args_prints_status_card(self) -> None:
-        proc = run_cli(SWAP_ROLE_SCRIPT, [], self.env)
-        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-        self.assertIn("Tracen Academy Active Capability Roster", proc.stdout)
-        self.assertIn("workhorse", proc.stdout)
-        self.assertIn("scout", proc.stdout)
-
-    def test_invalid_role_exits_one(self) -> None:
-        proc = run_cli(SWAP_ROLE_SCRIPT, ["invalid-tier", "spe-chan"], self.env)
-        self.assertEqual(proc.returncode, 1)
-        combined = proc.stdout + proc.stderr
-        self.assertIn("Unknown role", combined)
-
-    def test_invalid_candidate_for_tier_exits_one(self) -> None:
-        proc = run_cli(SWAP_ROLE_SCRIPT, ["workhorse", "haru-urara"], self.env)
-        self.assertEqual(proc.returncode, 1)
-        combined = proc.stdout + proc.stderr
-        self.assertIn("isn't cleared for the 'workhorse' tier", combined)
-
-    def test_role_swap_and_reset_isolated(self) -> None:
-        # Swap workhorse using alias 'oguri' -> 'oguri-cap'
-        swap_proc = run_cli(SWAP_ROLE_SCRIPT, ["workhorse", "oguri"], self.env)
-        self.assertEqual(swap_proc.returncode, 0, msg=swap_proc.stderr)
-        self.assertIn("Swapped 'workhorse' to 'oguri-cap'", swap_proc.stdout)
-
-        roster = json.loads(self.roster_path.read_text(encoding="utf-8"))
-        self.assertEqual(roster["roles"]["workhorse"], "oguri-cap")
-        self.assertEqual(roster["roles"]["scout"], "golshi")
-
-        # Reset specific role
-        reset_proc = run_cli(SWAP_ROLE_SCRIPT, ["workhorse", "reset"], self.env)
-        self.assertEqual(reset_proc.returncode, 0, msg=reset_proc.stderr)
-        roster_after = json.loads(self.roster_path.read_text(encoding="utf-8"))
-        self.assertEqual(roster_after["roles"]["workhorse"], "spe-chan")
-
-        # Swap two roles and reset all
-        self.assertEqual(run_cli(SWAP_ROLE_SCRIPT, ["scout", "urara"], self.env).returncode, 0)
-        self.assertEqual(run_cli(SWAP_ROLE_SCRIPT, ["debugger", "rice"], self.env).returncode, 0)
-        reset_all = run_cli(SWAP_ROLE_SCRIPT, ["all", "reset"], self.env)
-        self.assertEqual(reset_all.returncode, 0, msg=reset_all.stderr)
-        roster_final = json.loads(self.roster_path.read_text(encoding="utf-8"))
-        self.assertEqual(roster_final["roles"]["scout"], "golshi")
-        self.assertEqual(roster_final["roles"]["debugger"], "super-creek")
-
-
 class TestManageUmaSettingsCLI(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp_dir = tempfile.TemporaryDirectory()
@@ -343,79 +343,6 @@ class TestManageUmaSettingsCLI(unittest.TestCase):
         self.assertEqual(on_proc.returncode, 0, msg=on_proc.stderr)
         data = json.loads(self.settings_path.read_text(encoding="utf-8"))
         self.assertTrue(data["cameos"]["enabled"])
-
-
-class TestConfigureCLI(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tmp_dir = tempfile.TemporaryDirectory()
-        self.uma_home = Path(self.tmp_dir.name) / ".uma"
-        self.models_path = self.uma_home / "models.yaml"
-        self.config_path = Path(self.tmp_dir.name) / "opencode.jsonc"
-        self.env = {
-            "UMA_HOME": str(self.uma_home),
-            "UMA_MODELS_PATH": str(self.models_path),
-            "OPENCODE_CONFIG_PATH": str(self.config_path),
-        }
-
-    def tearDown(self) -> None:
-        self.tmp_dir.cleanup()
-
-    def test_configure_show_exits_zero(self) -> None:
-        proc = run_cli(CONFIGURE_SCRIPT, ["--show"], self.env)
-        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-        self.assertIn("Current UMA OS Squad Configuration", proc.stdout)
-        self.assertIn("Special Week", proc.stdout)
-
-    def test_configure_apply_writes_models_yaml(self) -> None:
-        import yaml
-
-        proc = run_cli(CONFIGURE_SCRIPT, ["--apply"], self.env)
-        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-        self.assertIn("Model configuration saved", proc.stdout)
-        self.assertTrue(self.models_path.exists())
-
-        data = yaml.safe_load(self.models_path.read_text(encoding="utf-8"))
-        self.assertIn("active", data)
-        self.assertIn("profiles", data)
-        self.assertIn("guests", data)
-
-    def test_configure_apply_preserves_comments_and_other_profiles(self) -> None:
-        initial_yaml = (
-            "# Top configure comment\n"
-            "active: custom-profile\n"
-            "\n"
-            'guests: "google-vertex/gemini-3.8-flash"\n'
-            "\n"
-            "profiles:\n"
-            "  # Unrelated custom profile to preserve\n"
-            "  custom-profile:\n"
-            '    symboli: "anthropic/claude-3-7-sonnet"  # keep me\n'
-            '    # spe-chan: commented out\n'
-        )
-        self.uma_home.mkdir(parents=True, exist_ok=True)
-        self.models_path.write_text(initial_yaml, encoding="utf-8")
-
-        proc = run_cli(CONFIGURE_SCRIPT, ["--apply"], self.env)
-        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-
-        text = self.models_path.read_text(encoding="utf-8")
-        self.assertIn("# Top configure comment", text)
-        self.assertIn("# Unrelated custom profile to preserve", text)
-        self.assertIn('# keep me', text)
-        self.assertIn('# spe-chan: commented out', text)
-        self.assertIn("aperture:", text)
-        self.assertIn("active: aperture", text)
-
-    def test_configure_prune_opencode_agents(self) -> None:
-        self.config_path.write_text(
-            '{\n  "agents": {\n    "spe-chan": {\n      "model": "google-vertex/gemini-4-hydrogen"\n    }\n  }\n}\n',
-            encoding="utf-8",
-        )
-        proc = run_cli(CONFIGURE_SCRIPT, ["--prune-opencode-agents"], self.env)
-        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-        self.assertIn("Pruned static agent model overrides", proc.stdout)
-        data = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertNotIn("spe-chan", data.get("agents", {}))
 
 
 if __name__ == "__main__":
