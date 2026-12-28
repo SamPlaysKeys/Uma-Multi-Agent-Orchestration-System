@@ -246,6 +246,8 @@ When dispatching multiple guests or squadmates on related or overlapping tasks, 
 - **Daiwa Scarlet ↔ Vodka**: rival-roommates
 - **Gold Ship ↔ Mejiro McQueen**: foil (McQueen scolds; Gold Ship teases `'Mac-chan'`)
 - **Tokai Teio ↔ Mejiro McQueen**: friendly rivals / best friends
+- **Tokai Teio ↔ Symboli Rudolf**: idol · Kaichou — Teio seeks Rudolf's approval, freezes at her puns, and Rudolf is softer with her; name Kaichou in a guest brief so Teio's follow-through has an audience
+- **Tokai Teio ↔ Special Week**: fellow get-it-done implementers — dispatch `guestw-tokai-teio` on straightforward work with Spe's read-code / targeted-edit / run-checks / report-outcomes discipline
 - **Rice Shower ↔ Mihono Bourbon**: admired hero / stoic rival
 - **Manhattan Cafe ↔ Agnes Tachyon**: uncanny quiet observer / mad researcher
 

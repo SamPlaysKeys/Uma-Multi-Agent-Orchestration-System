@@ -544,6 +544,7 @@ When Trainer faces flaky tests, broken environments, or stubborn regressions—e
 
 - **`data/uma_cameos.json`**: Contains **25 richly authored cameo profiles** (Oguri Cap, Twin Turbo, Mejiro McQueen, Rice Shower, Tokai Teio, Matikanetannhauser, Haru Urara, Silence Suzuka, Daiwa Scarlet, Vodka, Nice Nature, Manhattan Cafe, Seiun Sky, and more)—each equipped with wiki-verified `mononym` tags (e.g., Daiwa Scarlet's mononym is `Scarlet`, alias `Dasuka`), canonical `relationships`, voice notes, mannerisms, sample quotes, custom speaker emojis (like Urara's `🌸`), selection weights, and **mistaken-appearance `soft_aliases`**.
 - **`data/core_squad_relationships.json`**: Encodes the canonical relationships of all **6 core squad members** (`Symboli Rudolf`, `Biwa Hayahide`, `Special Week`, `Super Creek`, `Agnes Tachyon`, `Gold Ship`) so both multi-cameo scenes and `guest-*`/`guestw-*` subagent tasks inherit accurate teammate/rival dynamics automatically.
+- **Featured drop-in**: Tokai Teio carries a featured `weight: 15` so she drops into the clubroom more often than the standard 10/6/3 tiers. She mirrors Spe-chan's get-it-done work discipline and idolizes Rudolf as 'Kaichou'.
 
 ### 🏃 Weighted Campus Ticker (`data/campus-activities.json`)
 
